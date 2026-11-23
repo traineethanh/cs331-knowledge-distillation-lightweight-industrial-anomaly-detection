@@ -274,12 +274,21 @@ def main() -> None:
     print(f"  Results:      {output_root}")
     print("=" * 75)
 
+    # Kaggle 12h session watchdog: abort gracefully at 11.0h to avoid losing summary data
+    KAGGLE_TIMEOUT_SECONDS = 11.0 * 3600  # 11 hours (1h safety margin before 12h cutoff)
     pipeline_start = time.time()
     completed_cats = 0
     skipped_cats = 0
     failed_cats: List[Tuple[str, str]] = []
 
     for idx, category in enumerate(categories, 1):
+        # --- Kaggle 12h watchdog check ---
+        elapsed = time.time() - pipeline_start
+        if elapsed >= KAGGLE_TIMEOUT_SECONDS:
+            print(f"\n[WATCHDOG] Elapsed {elapsed/3600:.2f}h >= {KAGGLE_TIMEOUT_SECONDS/3600:.1f}h limit.")
+            print(f"[WATCHDOG] Stopping before Kaggle 12h session cutoff. Remaining: {categories[idx-1:]}")
+            break
+
         cat_start = time.time()
         cat_ckpt_dir = checkpoint_root / category
         cat_out_dir = output_root / category

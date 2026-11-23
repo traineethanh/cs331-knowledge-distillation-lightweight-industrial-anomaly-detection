@@ -1,0 +1,58 @@
+# Method A (FC-DSKD) Configuration
+# Focal Collaborative Dual-Student Distillation with Calibrated Complementary Anomaly Map Fusion
+# Reference: CS331 Research Proposal Method A (FC-DSKD)
+
+dataset:
+  name: "mvtec_ad"
+  data_root: "/kaggle/input/mvtec-ad"
+  category: "carpet"
+  img_size: 256
+  val_split_ratio: 0.2
+  seed: 42
+
+model:
+  name: "fc_dskd_method_a"
+  backbone: "resnet18"
+  pretrained_teacher: true
+  has_f3_conv: true
+  dfe_input_type: "raw"          # "raw" canonical
+  detach_dfe_input: true         # true (independent S_e)
+  upsample_mode: "bilinear"
+
+loss:
+  name: "fc_dskd"
+  lambda: 0.1                    # [PAPER FACT]: lambda = 0.1 in Eq. (6)
+  omega_ctx: 0.5                 # Contextual patch weight (Eq. A5)
+  gamma: 1.0                     # Spatial focal exponent (Eq. A6)
+  beta_max: 0.15                 # Asymmetric cross-student consistency weight (Eq. A9)
+  warmup_epochs: 20              # Linear warmup for beta(t)
+  norm_variant: "N1"             # Unit-L2 normalization
+  max_weight: 5.0                # Upper clamp on focal weight
+  eps: 1.0e-8
+
+optimizer:
+  name: "adam"
+  learning_rate: 0.001           # [PAPER FACT]: lr = 0.001
+  betas: [0.5, 0.999]            # [PAPER FACT]: beta = (0.5, 0.999)
+  weight_decay: 0.0
+  clip_grad_norm: 1.0
+
+training:
+  epochs: 200
+  batch_size: 16
+  num_workers: 2
+  val_frequency: 5
+  checkpoint_dir: "checkpoints/method_a_fc_dskd"
+
+inference:
+  alpha_weights: [0.4, 0.6, 0.8] # Depth-dependent fusion weights (Eq. A12)
+  eta_concordance: 0.3           # Geometric concordance boost (Eq. A12)
+  zeta_consistency: 0.0          # Cross-student discrepancy contribution
+  rho_tail: 0.001                # Top-0.1% area (65 pixels for 256x256) (Eq. A14)
+  gaussian_sigma: 4.0            # Gaussian filter smoothing sigma (Eq. A13)
+  use_calibration: true          # Rectified Z-score normalization from val/good (Eq. A11)
+
+visualization:
+  auto_visualize: true
+  save_heatmaps: true
+  num_samples_to_plot: 6

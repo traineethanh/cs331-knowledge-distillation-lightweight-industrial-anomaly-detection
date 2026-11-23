@@ -1,0 +1,14 @@
+Chương 1: Tổng quan
+1.1. Giới thiệu đề tài
+1.2. Lý do chọn đề tài
+1.3. Thách thức
+1.4. Hướng giải quyết 
+Chương 2: Tập dữ liệu
+2.1. Giới thiệu bộ dữ liệu
+2.2. Lý do lựa chọn
+2.3. Phân tích bộ dữ liệu
+2.4. Xử lý dữ liệu
+Chương 3: Cơ sở lý thuyết
+Chương 4: Phương pháp
+Chương 5: Thực nghiệm
+Chương 6: Kết luận
