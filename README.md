@@ -22,13 +22,13 @@ Establish a clean, reproducible research foundation to study and improve lightwe
 1. Introduction
 2. Dataset
 3. Theoretical Background
-4. Methods (`PENDING`)
-5. Experiments (`PENDING`)
-6. Conclusion (`PENDING`)
+4. Methods (`B0-Clean` & Method A `FC-DSKD` Complete; Method B `Lite-DSKD` In Progress)
+5. Experiments (Clean Full-15 & T4 Profiling Complete; Wave 2 Ablations/Multi-Seed Running)
+6. Conclusion
 
 ## Current Project Status
-- **Reference Baseline (`B0-Clean`):** Implemented (`src/anomaly_detection/models/dskd.py`, `losses/dskd_loss.py`, `inference/anomaly_scorer.py`, `training/trainer.py`). Verified exact cost: **`12.549M` total params (`9.766M` trainable), `13.787G` FlopCounter FLOPs (`6.893G` MACs)**. Clean Full-15 Kaggle re-run scheduled after audit fixes.
-- **Improvement Method A (`FC-DSKD` — Student 1):** Implemented (`losses/fc_dskd_loss.py`, `inference/calibrated_scorer.py`, `training/fc_trainer.py`, `visualization/`), `+0.00M` extra learnable parameters. Initial Full-15 results archived; clean Mức 3 re-run (Full-15 + Core-5 Ablations `Cfg-0..7` + 3 seeds `42, 123, 777` + real visual heatmaps) queued on Kaggle GPU.
+- **Reference Baseline (`B0-Clean`):** Verified clean Full-15 MVTec AD (`seed=42`, `NEAREST` mask, 15/15 val-only checkpoint): **`96.15%` Image AUROC / `96.28%` Pixel AUROC / `89.35%` PRO@0.30 / `64.70%` PRO@0.05**. Exact cost: **`12.549M` params (`9.766M` trainable), `13.787G` FLOPs (`6.893G` MACs), `11.90 ms` (`84.00 FPS`, `73.97 MB` VRAM)** on Tesla T4 (`bs=1`).
+- **Improvement Method A (`FC-DSKD` — Student 1):** Verified clean Full-15 MVTec AD (`+0.00M` extra learnable parameters): **`97.38%` Image AUROC (`+1.23%`) / `96.82%` Pixel AUROC (`+0.54%`) / `90.49%` PRO@0.30 (`+1.14%`) / `66.44%` PRO@0.05 (`+1.74%`)**, with **`+10.43%` Texture PRO@0.05**, at **`12.53 ms` (`79.84 FPS`, `75.03 MB` VRAM)** on Tesla T4 (`bs=1`). Real MVTec AD figures generated in `docs/figures/`. Wave 2 (`Cfg-0,1,2,3,5` & 3 seeds) running on Kaggle.
 - **Improvement Method B (`Lite-DSKD` — Student 2):** `IN PROGRESS` (specification in `docs/research/method_b_proposal.md`; implementation and experiments owned by Student 2).
 - **Combined Method (`C1: FC-Lite-DSKD`):** `PENDING` (awaits completion of Method B).
 - **Unit & Regression Tests:** **24/24 unit tests + baseline sanity test PASS** (`python -m unittest discover -s tests -v`).

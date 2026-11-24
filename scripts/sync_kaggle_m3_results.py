@@ -18,6 +18,7 @@ import argparse
 import json
 import subprocess
 import sys
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -72,7 +73,46 @@ def launch_visuals(jobs_root: Path) -> None:
     print(f"  rc={rc}: {out}")
 
 
-def download_and_summarize(out_root: Path) -> None:
+def _download_kernel_result_zips(slug: str, dl_dir: Path, include_checkpoints: bool = False) -> list[Path]:
+    """Selectively downloads only lightweight result .zip artifacts via Kaggle SDK (skips raw .pth files)."""
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
+
+    api = KaggleApi()
+    api.authenticate()
+    owner, kernel_slug = slug.split("/", 1)
+
+    downloaded: list[Path] = []
+    page_token = None
+    with api.build_kaggle_client() as kaggle:
+        while True:
+            req = ApiListKernelSessionOutputRequest()
+            req.user_name = owner
+            req.kernel_slug = kernel_slug
+            if page_token:
+                req.page_token = page_token
+            resp = kaggle.kernels.kernels_api_client.list_kernel_session_output(req)
+            for item in getattr(resp, "files", []) or []:
+                fname = getattr(item, "file_name", "")
+                url = getattr(item, "url", "")
+                if not fname or not url:
+                    continue
+                if not fname.endswith(".zip"):
+                    continue
+                if "checkpoints" in fname and not include_checkpoints:
+                    print(f"  [SKIP WEIGHTS] {fname}")
+                    continue
+                target = dl_dir / Path(fname).name
+                print(f"  [GET] {fname} -> {target.name}")
+                urllib.request.urlretrieve(url, target)
+                downloaded.append(target)
+            page_token = getattr(resp, "next_page_token", None)
+            if not page_token:
+                break
+    return downloaded
+
+
+def download_and_summarize(out_root: Path, include_checkpoints: bool = False) -> None:
     out_root.mkdir(parents=True, exist_ok=True)
     for name, slug in KERNELS.items():
         rc, status_out = run_cmd(["kaggle", "kernels", "status", slug])
@@ -81,10 +121,9 @@ def download_and_summarize(out_root: Path) -> None:
             continue
         dl_dir = out_root / "raw_zips" / name
         dl_dir.mkdir(parents=True, exist_ok=True)
-        print(f"[DOWNLOAD] Pulling outputs of {slug} -> {dl_dir}")
-        rc, out = run_cmd(["kaggle", "kernels", "output", slug, "-p", str(dl_dir)])
-        print(f"  rc={rc}: {out}")
-        for zf_path in dl_dir.glob("*.zip"):
+        print(f"[DOWNLOAD] Pulling result zips of {slug} -> {dl_dir}")
+        zips = _download_kernel_result_zips(slug, dl_dir, include_checkpoints=include_checkpoints)
+        for zf_path in zips:
             if "checkpoints" in zf_path.name:
                 print(f"  [KEEP ZIP] Skipping extraction of heavy weights zip: {zf_path.name}")
                 continue
@@ -129,6 +168,7 @@ def main() -> None:
     parser.add_argument("--launch-wave2", action="store_true")
     parser.add_argument("--launch-visuals", action="store_true")
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--include-checkpoints", action="store_true")
     parser.add_argument("--jobs-root", type=str, default="../kaggle_jobs")
     parser.add_argument("--out-root", type=str, default="../kaggle_m3_outputs")
     args = parser.parse_args()
@@ -140,7 +180,7 @@ def main() -> None:
     if args.launch_visuals:
         launch_visuals(Path(args.jobs_root).resolve())
     if args.download:
-        download_and_summarize(Path(args.out_root).resolve())
+        download_and_summarize(Path(args.out_root).resolve(), include_checkpoints=args.include_checkpoints)
 
 
 if __name__ == "__main__":

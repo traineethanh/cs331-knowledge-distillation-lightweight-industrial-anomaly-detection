@@ -6,7 +6,7 @@
 - **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* (`arXiv:2402.00448v1`, Liyi Yao & Shaobing Gao, 2024)
 - **Tập dữ liệu Thực nghiệm:** MVTec Anomaly Detection (MVTec AD)
 - **Môi trường Huấn luyện:** Kaggle GPU (Tesla T4) & GitHub Version Control
-- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026); đã cài đặt & chạy sơ bộ Full-15 cho Baseline `B0-Clean` và Method A (`FC-DSKD`), hiện đang chạy đợt tái thực nghiệm sạch Mức 3 trên Kaggle GPU sau khi vá lỗi chọn checkpoint, thống nhất nội suy mask `NEAREST` và bổ sung Ablation `Cfg-0..7` + 3 seeds. Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
+- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026) và hoàn thành **Đợt tái thực nghiệm sạch Mức 3 — Wave 1** trên Kaggle Tesla T4 (Full-15 `B0-Clean`, Full-15 `FC-DSKD Cfg-7`, Ablation `Cfg-4`/`Cfg-6` trên Core-5, đo Profiling thực tế trên GPU T4, 100% xác minh chọn checkpoint chỉ trên `val/good`, hiệu chuẩn khớp `best_checkpoint.pth`, nội suy mask `NEAREST`). Các thí nghiệm bổ sung Wave 2 (`Cfg-0,1,2,3,5` trên Core-5 và 3 seeds `42, 123, 777`) đang chạy tiếp trên Kaggle; Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
 
 ---
 
@@ -97,7 +97,7 @@ Nhiều nghiên cứu trước đây mắc lỗi chọn checkpoint bằng cách 
 2. **Tuân thủ Giao thức Không rò rỉ (Zero Test Leakage):** Bài báo gốc DSKD huấn luyện trên 100% dữ liệu không tách validation (có nguy cơ chọn checkpoint theo tập test). Đồ án chỉ dùng 80% dữ liệu train, nên bắt buộc phải có số đo nội bộ tương ứng.
 3. **Bài báo gốc không công khai mã nguồn (Official Code: None):** Các thư viện cộng đồng có cách tính PRO và gom nhóm liên thông khác nhau. Tự chạy baseline đảm bảo 100% tính nhất quán mã nguồn.
 4. **Minh bạch mẫu số độ phức tạp (12.549M vs 39.30M):** Báo cáo bài báo ghi 39.30M tham số (do tính cả layer4 chết hoặc OCBE dư thừa). Bản chuẩn hóa `B0-Clean` chỉ có 12.549M. Mọi tuyên bố phần trăm giảm tham số của Method B phải lấy 12.549M làm mẫu số để đảm bảo tính trung thực.
-5. **Cơ sở thực tế để định vị điểm nghẽn và đo mức tăng $\Delta$:** Nhờ chạy thực tế mới phát hiện sự sụt giảm -13.08% PRO ở nhóm Texture, tạo cơ sở thực nghiệm thuyết phục để kiểm chứng mức tăng đóng góp của Method A.
+5. **Cơ sở thực tế để định vị điểm nghẽn và đo mức tăng $\Delta$:** Nhờ chạy thực tế `B0-Clean` sạch mới định vị chính xác sự sụt giảm `-9.27%` PRO@0.30 (`51.49%` PRO@0.05) ở nhóm Texture so với bài báo gốc, tạo cơ sở thực nghiệm thuyết phục để kiểm chứng mức tăng đóng góp của Method A.
 *(Báo cáo vẫn duy trì song song cả 2 cột: Số liệu Bài báo và Số liệu Tái hiện nội bộ).*
 
 ---
@@ -139,7 +139,7 @@ Triển khai nguyên bản theo đặc tả bài báo DSKD:
 **Trọng tâm:** Tối ưu hóa toàn diện hàm mục tiêu chưng cất, bảo toàn biên tần số cao và hợp nhất bản đồ bất thường đa tỷ lệ có hiệu chuẩn, bổ sung **+0 tham số học được (+0.00M params)**.
 
 #### 4.2.1. Phân Tích Điểm Nghẽn & Động Lực Toán Học
-Mô hình Baseline DSKD gốc (`arXiv:2402.00448v1`) bộc lộ 4 điểm nghẽn thực nghiệm làm suy giảm nghiêm trọng chất lượng định vị khuyết tật (AUPRO tụt -13.08% trên nhóm kết cấu Texture):
+Mô hình Baseline DSKD gốc (`arXiv:2402.00448v1`) bộc lộ 4 điểm nghẽn thực nghiệm làm suy giảm đáng kể chất lượng định vị khuyết tật (PRO@0.30 nhóm kết cấu Texture thấp hơn `-9.27%` so với bài báo gốc và `PRO@0.05` chỉ đạt `51.49%`):
 1. **Sự bất đối xứng Huấn luyện - Suy luận (Vứt bỏ $M_{t-e}^k$):** Trong pha huấn luyện, mô hình tính cả $M_{t-e}^k$ và $M_{t-d}^k$. Nhưng khi suy luận, DSKD vứt bỏ hoàn toàn $M_{t-e}^k$ và chỉ dựa vào $M_{t-d}^k$. Vì $S_d$ chỉ nhận biểu diễn nút cổ chai nén $F_{\text{emb}}$ ($16\times 16$), việc nội suy giải mã làm sai biệt lan truyền sang các điểm ảnh bình thường lân cận, tạo quầng dương tính giả (false-positive halo) quanh các lỗi nhỏ (thừa nhận trong bài báo tại Mục 4.2.1, 4.2.2 và Mục 5). Trong khi đó, đặc trưng tần số cao của $S_e$ ($64\times 64, 32\times 32$) bị lãng phí hoàn toàn.
 2. **Sự suy biến tuyến tính & Thống trị bởi nền dễ:** Khi các vector đặc trưng được chuẩn hóa $L_2$ đơn vị ($\|\hat{F}\|_2 = 1$), khoảng cách Euclidean bình phương suy biến tương đương với khoảng cách Cosine: $\frac{1}{2}\|\hat{F}_t - \hat{F}_s\|_2^2 = 1 - \langle \hat{F}_t, \hat{F}_s \rangle = \ell_{\cos}$. Do đó hàm mất mát gốc không hề có ràng buộc ngữ cảnh cục bộ. Hơn nữa, việc lấy trung bình đều không gian $\text{mean}(M)$ khiến gradient bị áp đảo bởi hàng nghìn điểm ảnh nền dễ học, làm vùng cấu trúc phức tạp (chân chip, răng ốc, vân gỗ) bị học dưới mức.
 3. **Hiện tượng mù vùng lõi bên trong khuyết tật lớn (Hollow-Core Defect):** Tại tâm của các vết khuyết tật diện tích lớn hoặc đồng nhất cục bộ, bộ lọc tích chập $3\times 3$ trích xuất vector tương tự vùng nền phẳng, khiến sai biệt $M_{t-d}^k$ tại tâm tụt về 0 (tạo vết rỗng ruột).
@@ -207,11 +207,27 @@ flowchart TD
    - Tích lũy đa tỷ lệ, lọc mượt Gaussian ($\sigma = 4.0$) và chấm điểm cấp ảnh theo bách phân vị đuôi Top-$0.1\%$ diện tích (65 pixels đối với ảnh $256\times 256$):
      $$score_{\text{FC}}(I^a) = \frac{1}{|\Omega_{\rho_{\text{tail}}}|} \sum_{(i,j) \in \Omega_{\rho_{\text{tail}}}} \widetilde{M}_{\text{FC}}(I^a)_{ij}, \quad \rho_{\text{tail}} = 0.001$$
 
-#### 4.2.4. Minh Chứng Trực Quan Phương Pháp (Visual Evidence — Chỉ Dùng Dữ Liệu Thực Nghiệm)
-Toàn bộ mã nguồn Method A đi kèm hệ thống trực quan hóa chuyên dụng (`src/anomaly_detection/visualization/`):
-- **Đường cong huấn luyện & phân bố trọng số tiêu cự thực tế trên MVTec AD:** Đã xuất đầy đủ 30 biểu đồ thực tế cho toàn bộ 15 danh mục tại `checkpoints/method_a_fc_dskd_cfg7/<category>/training_curves.png` và `focal_weights_distribution.png` (ví dụ: [carpet/training_curves.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/checkpoints/method_a_fc_dskd_cfg7/carpet/training_curves.png), [carpet/focal_weights_distribution.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/checkpoints/method_a_fc_dskd_cfg7/carpet/focal_weights_distribution.png)).
-- **Bản đồ nhiệt định vị khuyết tật thực tế (`B0-Clean` vs `FC-DSKD` & Phân rã $M_{t-e}, M_{t-d}, M_{\text{fuse}}$):** Được sinh trực tiếp từ ảnh kiểm thử MVTec AD thật bằng kịch bản [scripts/generate_real_comparison_figures.py](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/scripts/generate_real_comparison_figures.py) trong đợt chạy sạch Mức 3 trên Kaggle GPU.
-*(Lưu ý kiểm toán: 5 tệp hình cũ trong `docs/figures/` vốn được tạo từ script mô phỏng khái niệm `generate_method_a_visual_demo.py` trên dữ liệu tổng hợp — không được sử dụng làm bằng chứng thực nghiệm trong báo cáo chính thức.)*
+#### 4.2.4. Minh Chứng Trực Quan Thực Nghiệm trên MVTec AD (Real Visual Evidence — Đợt Chạy Sạch Mức 3)
+Toàn bộ 5 hình minh họa trong `docs/figures/` đã được sinh trực tiếp từ các checkpoint sạch Mức 3 (`B0-Clean` và `FC-DSKD Cfg-7`) và ảnh kiểm thử MVTec AD thực tế thông qua kịch bản [scripts/generate_real_comparison_figures.py](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/scripts/generate_real_comparison_figures.py) (thay thế hoàn toàn 5 hình mô phỏng khái niệm trước kiểm toán):
+
+1. **So sánh định vị khuyết tật thực tế (`B0-Clean` vs `FC-DSKD` trên 5 danh mục Core-5):**
+   ![So sánh bản đồ nhiệt định vị lỗi thực tế trên Core-5 MVTec AD](figures/qualitative_defect_comparison.png)
+   *(Trên `carpet (color)`, `FC-DSKD` triệt tiêu hoàn toàn vệt nhiễu dương tính giả bên mép trái và lấp đầy tâm vết ố; trên `tile (crack)`, `FC-DSKD` làm sắc nét toàn bộ vết nứt mảnh dạng chữ Y mà `B0-Clean` làm mờ/bỏ sót — lý giải mức tăng `+21.52% PRO@0.05` trên `tile`; trên `toothbrush`, hình cũng minh họa trung thực việc `FC-DSKD` làm sạch nền nhưng làm mờ nhẹ một đốm lỗi phụ nhỏ ở góc trên phải.)*
+
+2. **Phân rã thành phần hợp nhất đa tỷ lệ thực tế ($M_{t-e}$ vs $M_{t-d}$ vs $M_{\text{fuse}}$ trên `carpet`):**
+   ![Phân rã thành phần bản đồ bất thường thực tế](figures/multiscale_component_decomposition.png)
+   *(Nhánh $M_{t-e}$ giữ biên sắc nét nhưng nhiễu viền padding; nhánh $M_{t-d}$ nhạy ngữ cảnh nhưng nền mờ; phép hợp nhất cộng hưởng $M_{\text{fuse}}$ triệt tiêu đồng thời cả hai loại nhiễu nền và cô lập sạch vùng lỗi.)*
+
+3. **So sánh đường cong hội tụ thực tế 200 epochs (`B0-Clean` vs `FC-DSKD` trên `carpet`):**
+   ![Đường cong hội tụ thực tế 200 epochs](figures/training_convergence_comparison.png)
+   *(Mất mát xác thực trên `val/good` của `FC-DSKD` giảm đơn điệu và mượt hơn rõ rệt, không gặp cú sốc gai đột biến tại epoch 30 như `B0-Clean`.)*
+
+4. **Động lực huấn luyện nội bộ `FC-DSKD` & Phân bố trọng số tiêu cự thực tế (`carpet`):**
+   ![Động lực huấn luyện Method A thực tế](figures/method_a_training_dynamics.png)
+   ![Phân bố trọng số Spatial Focal thực tế](figures/focal_weights_distribution.png)
+   *(Khẳng định $\text{mean}(w_{ij}^k) \equiv 1.0$ với đuôi phải mở rộng tới $\sim 5.2$ tập trung gradient vào vùng biên/kết cấu khó, đồng thời minh họa lịch trình warmup $\beta(t)$ tuyến tính 20 epochs tới `0.15`.)*
+
+*(Lưu ý: Toàn bộ 30 biểu đồ huấn luyện/focal của cả 15 danh mục được lưu tại `results/method_a_fc_dskd_cfg7_clean/training_logs/<category>/`, và bản đồ phân rã thành phần của cả 5 lớp Core-5 được lưu tại `results/real_figures/`.)*
 
 ### 4.3. Phương Pháp Cải Tiến B: `Lite-DSKD` (Sinh viên 2)
 `[CHƯA CÓ DỮ LIỆU - PHẦN NỘI DUNG ĐẢM NHIỆM BỞI SINH VIÊN 2]`
@@ -241,136 +257,158 @@ Toàn bộ mã nguồn Method A đi kèm hệ thống trực quan hóa chuyên d
   1. **Giai đoạn 1 (Core-5 Fast-Gating):** Thử nghiệm nhanh trên 5 danh mục đại diện (`carpet`, `tile`, `bottle`, `screw`, `toothbrush` — bao gồm 2 textures khó và 3 objects đa dạng). Giai đoạn này dùng để chạy toàn bộ các nghiên cứu cắt bỏ (Ablation Studies Group 0–4), kiểm tra tác động của từng mô-đun riêng lẻ chỉ tốn $\sim 1.2\text{ – }1.5\text{ giờ GPU}$/lần chạy (tiết kiệm 80% tài nguyên và phát hiện lỗi sớm theo triết lý *Fail-Fast*).
   2. **Giai đoạn 2 (Full-15 Benchmark):** Khóa cứng kiến trúc và siêu tham số đã vượt qua Cổng (Gate), chỉ chạy 4 mô hình tinh hoa trên toàn bộ 15 danh mục (`B0-Clean`, `FC-DSKD`, `Lite-DSKD`, `Combined C1`) để thu thập số liệu chính thức cho báo cáo.
 
-### 5.2. Kết Quả Tái Hiện Baseline Toàn Diện (Full 15 Categories MVTec AD)
-Dưới đây là bảng số liệu thực nghiệm đầy đủ của mô hình `B0-Clean` đối soát trực tiếp với Bảng 1 & Bảng 2 của bài báo gốc DSKD (`arXiv:2402.00448v1`):
-
-| Danh mục (Category) | Nhóm | Image AUROC (%) | Paper Img AUROC | $\Delta$ Img | Pixel AUROC (%) | Paper Pix AUROC | $\Delta$ Pix | PRO@0.30 (%) | Paper PRO | $\Delta$ PRO | PRO@0.05 (%) | Số mẫu Test (Lỗi) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Carpet** | Texture | 88.64 | 100.0 | -11.36 | 96.99 | 99.2 | -2.21 | 88.61 | 97.7 | -9.09 | 49.29 | 117 (89) |
-| **Grid** | Texture | 99.75 | 100.0 | -0.25 | 99.28 | 99.4 | -0.12 | 97.47 | 97.7 | -0.23 | 85.63 | 78 (57) |
-| **Leather** | Texture | 78.53 | 100.0 | -21.47 | 95.01 | 99.4 | -4.39 | 82.22 | 99.1 | -16.88 | 59.17 | 124 (92) |
-| **Tile** | Texture | 89.11 | 98.4 | -9.29 | 93.51 | 94.5 | -0.99 | 77.69 | 88.2 | -10.51 | 25.62 | 117 (84) |
-| **Wood** | Texture | 99.56 | 99.6 | -0.04 | 83.23 | 94.3 | -11.07 | 62.91 | 91.6 | -28.69 | 45.76 | 79 (60) |
-| **Bottle** | Object | 100.0 | 100.0 | **0.00** | 98.73 | 98.7 | **+0.03** | 96.25 | 96.4 | -0.15 | 79.20 | 83 (63) |
-| **Cable** | Object | 97.83 | 99.2 | -1.37 | 96.07 | 97.5 | -1.43 | 91.17 | 92.5 | -1.33 | 68.96 | 150 (92) |
-| **Capsule** | Object | 89.75 | 93.1 | -3.35 | 98.49 | 98.7 | -0.21 | 94.04 | 94.4 | -0.36 | 70.43 | 132 (109) |
-| **Hazelnut** | Object | 95.54 | 100.0 | -4.46 | 98.52 | 98.8 | -0.28 | 91.81 | 94.6 | -2.79 | 72.27 | 110 (70) |
-| **Metal Nut** | Object | 99.07 | 99.7 | -0.63 | 96.57 | 96.7 | -0.13 | 93.25 | 89.5 | **+3.75** | 70.67 | 115 (93) |
-| **Pill** | Object | 95.94 | 96.2 | -0.26 | 97.45 | 97.1 | **+0.35** | 94.82 | 94.7 | **+0.12** | 81.29 | 167 (141) |
-| **Screw** | Object | 88.56 | 97.1 | -8.54 | 99.12 | 99.4 | -0.28 | 95.19 | 94.2 | **+0.99** | 79.88 | 160 (119) |
-| **Toothbrush**| Object | 93.89 | 98.9 | -5.01 | 99.06 | 99.1 | -0.04 | 92.40 | 94.5 | -2.10 | 61.63 | 42 (30) |
-| **Transistor**| Object | 86.92 | 97.5 | -10.58 | 85.47 | 91.5 | -6.03 | 75.00 | 80.2 | -5.20 | 59.82 | 100 (40) |
-| **Zipper** | Object | 98.58 | 97.4 | **+1.18** | 98.78 | 97.5 | **+1.28** | 96.36 | 93.5 | **+2.86** | 80.48 | 151 (119) |
-| **Texture Mean** | **5/5** | **91.12%** | **99.60%** | **-8.48%** | **93.60%** | **97.36%** | **-3.76%** | **81.78%** | **94.86%** | **-13.08%** | **53.09%** | **515** |
-| **Object Mean**  | **10/10**| **94.61%** | **97.91%** | **-3.30%** | **96.83%** | **97.50%** | **-0.67%** | **92.03%** | **92.45%** | **-0.42%** | **72.46%** | **1210** |
-| **Overall Mean** | **15/15**| **93.44%** | **98.47%** | **-5.03%** | **95.75%** | **97.45%** | **-1.70%** | **88.61%** | **93.25%** | **-4.64%** | **66.01%** | **1725** |
-
-### 5.3. Phân Tích Chuyên Sâu Kết Quả & Nguyên Nhân Sai Lệch
-1. **Độ trung thực cao của chỉ số phân vùng điểm ảnh (Pixel AUROC đạt 95.75% vs 97.45%):**
-   - Chỉ chênh lệch 1.70% trên toàn bộ 15 danh mục, trong đó nhiều danh mục vật thể đạt mức hoàn hảo (`bottle` 98.73%, `toothbrush` 99.06%, `screw` 99.12%, `grid` 99.28%). Điều này chứng minh kiến trúc hai học sinh đã học được không gian biểu diễn rất vững chắc.
-2. **Khoảng cách hiệu năng rõ rệt giữa Texture và Object:**
-   - Trong khi nhóm Object bám rất sát bài báo gốc (Pixel AUROC chỉ lệch -0.67%, PRO chỉ lệch -0.42%), nhóm Texture bị suy giảm đáng kể về PRO (-13.08%).
-   - Cụ thể: `wood` (PRO tụt -28.69%), `leather` (-16.88%), `tile` (-10.51%). Hiện tượng này xuất phát trực tiếp từ lỗi nhận nhầm pixel bình thường quanh biên vết lỗi thành bất thường (surrounding false positives) mà chính tác giả DSKD đã thừa nhận tại Mục 4.2.1.
-3. **Ảnh hưởng của Giao thức Chống rò rỉ dữ liệu (80% Train Data):**
-   - Bài báo gốc huấn luyện trên 100% dữ liệu không tách validation. Việc mô hình của chúng ta chỉ sử dụng 80% số ảnh bình thường khiến các danh mục kết cấu phức tạp bị thiếu hụt mẫu để bao quát hết phân phối nền.
-
-### 5.4. Kết Quả Thực Nghiệm Phương Pháp Cải Tiến A (FC-DSKD)
+### 5.2. Kết Quả Tái Hiện Baseline Toàn Diện `B0-Clean` (Full 15 Categories MVTec AD — Đợt Chạy Sạch Mức 3)
 
 > [!NOTE]
-> Toàn bộ số liệu thực nghiệm chính thức (Stage 1 Core-5 Ablation + Stage 2 Full-15 Benchmark) đã hoàn tất chạy trên môi trường Kaggle GPU Tesla T4 x2 (`trannthanhh/method-a-cs331`) và được cập nhật đầy đủ bên dưới.
+> **Xác minh tính toàn vẹn (Wave 1 Clean — `trannthanhh/cs331-clean-b0-full15`, `seed=42`, `InterpolationMode.NEAREST`):** 15/15 danh mục đã được xác minh lưu `best_checkpoint.pth` **duy nhất trên các epoch có đánh giá `val/good`** (`160 None + 40 Val epochs`, `best_val_loss == min(val_loss_total)`), đầy đủ 15 tệp JSON thô (`results/baseline_b0_clean/`) và 15 tệp `training_history.json`. So với đợt chạy sơ bộ trước khi sửa lỗi chọn checkpoint (`93.44%` Img / `95.75%` Pix / `88.61%` PRO@30), phiên bản `B0-Clean` sạch tăng mạnh **`+2.71%` Image AUROC** (`96.15%`), `+0.53%` Pixel AUROC (`96.28%`), `+0.74%` PRO@0.30 (`89.35%`) và xử lý triệt để sai lệch cũ trên `carpet`.
+
+Dưới đây là bảng số liệu thực nghiệm sạch đầy đủ của mô hình `B0-Clean` đối soát trực tiếp với Bảng 1 & Bảng 2 của bài báo gốc DSKD (`arXiv:2402.00448v1`):
+
+| Danh mục (Category) | Nhóm | B0 Img AUROC (%) | Paper Img (%) | $\Delta$ Img | B0 Pix AUROC (%) | Paper Pix (%) | $\Delta$ Pix | B0 PRO@30 (%) | Paper PRO (%) | $\Delta$ PRO | B0 PRO@05 (%) | B0 ImgAP / PixAP (%) | Best Ep |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Carpet** | Texture | 97.99 | 100.0 | -2.01 | 98.55 | 99.2 | -0.65 | 93.32 | 97.7 | -4.38 | 70.29 | 99.41 / 49.03 | 195 |
+| **Grid** | Texture | **100.00** | 100.0 | **0.00** | 99.32 | 99.4 | -0.08 | 97.64 | 97.7 | -0.06 | 86.15 | 100.00 / 51.91 | 185 |
+| **Leather** | Texture | 85.67 | 100.0 | -14.33 | 93.02 | 99.4 | -6.38 | 77.47 | 99.1 | -21.63 | 44.30 | 91.96 / 19.04 | 200 |
+| **Tile** | Texture | 96.50 | 98.4 | -1.90 | 93.42 | 94.5 | -1.08 | 78.01 | 88.2 | -10.19 | 25.32 | 98.59 / 40.85 | 195 |
+| **Wood** | Texture | 99.21 | 99.6 | -0.39 | 91.70 | 94.3 | -2.60 | 81.51 | 91.6 | -10.09 | 31.40 | 99.77 / 28.50 | 185 |
+| **Bottle** | Object | **100.00** | 100.0 | **0.00** | 98.69 | 98.7 | -0.01 | 95.91 | 96.4 | -0.49 | 77.75 | 100.00 / 78.23 | 170 |
+| **Cable** | Object | 98.18 | 99.2 | -1.02 | 95.98 | 97.5 | -1.52 | 90.43 | 92.5 | -2.07 | 66.35 | 98.61 / 49.94 | 200 |
+| **Capsule** | Object | **93.66** | 93.1 | **+0.56** | 98.57 | 98.7 | -0.13 | 91.00 | 94.4 | -3.40 | 66.96 | 98.62 / 40.53 | 200 |
+| **Hazelnut** | Object | 99.11 | 100.0 | -0.89 | 98.70 | 98.8 | -0.10 | 88.58 | 94.6 | -6.02 | 68.54 | 99.47 / 54.10 | 185 |
+| **Metal Nut** | Object | **99.76** | 99.7 | **+0.06** | 96.61 | 96.7 | -0.09 | **93.04** | 89.5 | **+3.54** | 70.30 | 99.94 / 75.82 | 195 |
+| **Pill** | Object | 95.47 | 96.2 | -0.73 | **97.45** | 97.1 | **+0.35** | 93.67 | 94.7 | -1.03 | 78.55 | 99.19 / 71.62 | 185 |
+| **Screw** | Object | 88.21 | 97.1 | -8.89 | 99.14 | 99.4 | -0.26 | **95.36** | 94.2 | **+1.16** | 78.07 | 95.38 / 39.54 | 200 |
+| **Toothbrush** | Object | 93.89 | 98.9 | -5.01 | 99.05 | 99.1 | -0.05 | 92.97 | 94.5 | -1.53 | 63.70 | 97.39 / 53.80 | 180 |
+| **Transistor** | Object | 96.17 | 97.5 | -1.33 | 85.15 | 91.5 | -6.35 | 75.00 | 80.2 | -5.20 | 62.37 | 95.37 / 52.49 | 160 |
+| **Zipper** | Object | **98.40** | 97.4 | **+1.00** | **98.78** | 97.5 | **+1.28** | **96.28** | 93.5 | **+2.78** | 80.53 | 99.55 / 57.69 | 200 |
+| **Texture Mean** | **5/5** | **95.87%** | **99.60%** | **-3.73%** | **95.20%** | **97.36%** | **-2.16%** | **85.59%** | **94.86%** | **-9.27%** | **51.49%** | **97.95 / 37.87** | — |
+| **Object Mean** | **10/10** | **96.28%** | **97.91%** | **-1.63%** | **96.81%** | **97.50%** | **-0.69%** | **91.22%** | **92.45%** | **-1.23%** | **71.31%** | **98.35 / 57.38** | — |
+| **Overall Mean** | **15/15** | **96.15%** | **98.47%** | **-2.32%** | **96.28%** | **97.45%** | **-1.17%** | **89.35%** | **93.25%** | **-3.90%** | **64.70%** | **98.22 / 50.87** | — |
+
+### 5.3. Phân Tích Chuyên Sâu Kết Quả `B0-Clean` & Nguyên Nhân Sai Lệch
+1. **Độ trung thực rất cao sau khi sửa lỗi chọn checkpoint (Overall Pixel AUROC đạt 96.28% vs 97.45%, chỉ lệch -1.17%):**
+   - Nhóm Object bám cực sát bài báo gốc: Image AUROC `96.28%` vs `97.91%` (`-1.63%`), Pixel AUROC `96.81%` vs `97.50%` (`-0.69%`), PRO@0.30 `91.22%` vs `92.45%` (`-1.23%`), thậm chí vượt bài báo gốc ở `zipper` (`+1.00% Img`, `+1.28% Pix`, `+2.78% PRO`), `metal_nut` (`+3.54% PRO`), `screw` (`+1.16% PRO`) và `capsule` (`+0.56% Img`).
+2. **Điểm nghẽn cấu trúc vẫn tập trung rõ rệt tại nhóm Texture (PRO@0.30 tụt `-9.27%`, PRO@0.05 chỉ đạt `51.49%`):**
+   - Cụ thể: `leather` (`PRO@30 = 77.47%`, `-21.63%` so với bài báo), `tile` (`78.01%`, `PRO@05 = 25.32%`), `wood` (`81.51%`, `PRO@05 = 31.40%`). Hiện tượng này bắt nguồn trực tiếp từ việc DSKD bỏ rơi đặc trưng tần số cao của $S_e$ khi suy luận và sự lan truyền sai số (halo) qua nút cổ chai $16\times 16$ của $S_d$.
+3. **Ảnh hưởng của Giao thức Chống rò rỉ dữ liệu (80% Train Data & Zero Test Leakage):**
+   - Bài báo gốc huấn luyện trên 100% ảnh `train/good` không tách validation; việc giữ nguyên 20% làm `val/good` để chọn checkpoint không rò rỉ làm giảm lượng mẫu huấn luyện trên các lớp ít mẫu như `toothbrush` (chỉ còn 48 ảnh train / 12 ảnh val) và các kết cấu giàu biến thiên (`leather`).
+
+### 5.4. Kết Quả Thực Nghiệm Phương Pháp Cải Tiến A (`FC-DSKD` — Đợt Chạy Sạch Mức 3)
+
+> [!NOTE]
+> **Xác minh tính toàn vẹn (Wave 1 Clean — `trannthanhh/cs331-clean-fc-full15`, `seed=42`, `InterpolationMode.NEAREST`):** 15/15 danh mục `FC-DSKD (Cfg-7)` được chạy trên cùng pipeline sạch với `B0-Clean`: chọn `best_checkpoint.pth` thuần trên `val/good` (15/15 xác minh khớp tuyệt đối), nạp lại chính `best_checkpoint.pth` trước khi fit `NormalCalibrator` trên `val/good`, và xuất đủ 15 JSON/CSV + 30 biểu đồ huấn luyện/focal thực tế tại `results/method_a_fc_dskd_cfg7_clean/`.
 
 #### 5.4.1. Giả Thuyết Nghiên Cứu (Falsifiable Hypotheses) & Trạng Thái Kiểm Chứng
 Dựa trên phân tích điểm nghẽn tại Mục 4.2.1, Method A đặt ra 3 giả thuyết có thể bác bỏ:
-- **H-A1 (Focal & Contextual Training — Mô-đun A1):** Kết hợp ngữ cảnh $3\times 3$ và trọng số tiêu cự cải thiện biểu diễn vùng kết cấu phức tạp và tâm lỗi lớn. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-1`, `Cfg-2`.)*
-- **H-A2 (Asymmetric Cross-Student Consistency — Mô-đun A2):** Ràng buộc $\ell_{e-d}^{\text{asym}}$ giúp ổn định $S_d$ mà không làm nhòe biên $S_e$. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-3`, `Cfg-4`.)*
-- **H-A3 (Val-Calibrated Synergistic Fusion & Top-$0.1\%$ — Mô-đun A3):** Chuẩn hóa Z-score trên `val/good` kết hợp hợp nhất $M_{t-e}^k \oplus M_{t-d}^k$ cải thiện đồng thời Image AUROC và định vị. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-5`, `Cfg-6`; đồng thời cần phân tích sự sụt giảm `PRO@0.05` trên một số danh mục Object.)*
+- **H-A1 (Focal & Contextual Training — Mô-đun A1):** Kết hợp ngữ cảnh $3\times 3$ và trọng số tiêu cự cải thiện biểu diễn vùng kết cấu phức tạp và tâm lỗi lớn. *(Kiểm chứng tổ hợp `A1+A2` qua `Cfg-4` đã xác nhận tăng mạnh định vị trên cả Texture lẫn Object; tách riêng `Cfg-1`, `Cfg-2` đang chạy trong `cs331-ablation-core5`.)*
+- **H-A2 (Asymmetric Cross-Student Consistency — Mô-đun A2):** Ràng buộc $\ell_{e-d}^{\text{asym}}$ giúp ổn định $S_d$ mà không làm nhòe biên $S_e$. *(Tách riêng `Cfg-3` đang chạy trong `cs331-ablation-core5`.)*
+- **H-A3 (Val-Calibrated Synergistic Fusion & Top-$0.1\%$ — Mô-đun A3):** Chuẩn hóa Z-score trên `val/good` kết hợp hợp nhất $M_{t-e}^k \oplus M_{t-d}^k$ và chấm điểm đuôi Top-$0.1\%$ cải thiện mạnh Image AUROC và định vị Texture. *(Đã tách kiểm chứng sạch `Cfg-4` vs `Cfg-6` vs `Cfg-7` trên Core-5 — làm rõ cơ chế đánh đổi giữa Texture/Image AUROC và Object `PRO@0.05` như phân tích ở Mục 5.4.3.)*
 
-> [!WARNING]
-> **Ghi chú Minh bạch Kiểm toán (24/11/2026):** Bảng 5.4.2 dưới đây phản ánh đợt chạy Full-15 đầu tiên (`seed=42`, trước khi vá lỗi chọn checkpoint non-val và đổi mask resize sang `NEAREST`). Cột `B0` lấy theo `results/baseline_b0/summary_metrics.csv` (lưu ý riêng `carpet` có tệp JSON cục bộ đạt `94.58% Img / 97.58% Pix / 90.98% PRO@30 / 55.56% PRO@05`). Toàn bộ số liệu sẽ được cập nhật bằng đợt tái thực nghiệm sạch Mức 3 đang chạy trên Kaggle GPU.
-
-#### 5.4.2. Bảng Kết Quả So Sánh Full-15 Categories (Đầy Đủ 6 Thước Đo — Đợt Chạy Đầu Tiên)
-| Danh mục | Nhóm | B0 Img | FC Img | Δ Img | B0 Pix | FC Pix | Δ Pix | B0 PRO@30 | FC PRO@30 | Δ PRO@30 | B0 PRO@05 | FC PRO@05 | Δ PRO@05 | FC ImgAP | FC PixAP |
+#### 5.4.2. Bảng Kết Quả So Sánh Full-15 Categories Sạch (`B0-Clean` vs `FC-DSKD Cfg-7`, Đầy Đủ 6 Thước Đo)
+| Danh mục | Nhóm | B0 Img | FC Img | Δ Img | B0 Pix | FC Pix | Δ Pix | B0 PRO@30 | FC PRO@30 | Δ PRO@30 | B0 PRO@05 | FC PRO@05 | Δ PRO@05 | B0/FC ImgAP | B0/FC PixAP |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Carpet**\* | Texture | 88.64 | **94.70** | **+6.06** | 96.99 | **98.67** | **+1.68** | 88.61 | **94.32** | **+5.71** | 49.29 | **74.74** | **+25.45** | 98.42 | 54.73 |
-| **Grid** | Texture | **99.75** | 99.58 | -0.17 | **99.28** | 98.79 | -0.49 | **97.47** | 95.93 | -1.54 | **85.63** | 76.79 | -8.84 | 99.86 | 35.21 |
-| **Leather** | Texture | 78.53 | **100.00** | **+21.47** | 95.01 | **97.54** | **+2.53** | 82.22 | **91.19** | **+8.97** | 59.17 | **66.13** | **+6.96** | 100.00 | 33.53 |
-| **Tile** | Texture | 89.11 | **97.33** | **+8.22** | 93.51 | **95.60** | **+2.09** | 77.69 | **83.09** | **+5.40** | 25.62 | **43.03** | **+17.41** | 99.02 | 55.15 |
-| **Wood** | Texture | **99.56** | 99.21 | -0.35 | 83.23 | **93.16** | **+9.93** | 62.91 | **86.51** | **+23.60** | 45.76 | **48.45** | **+2.69** | 99.75 | 38.01 |
-| **Bottle** | Object | **100.00** | 98.17 | -1.83 | **98.73** | 97.28 | -1.45 | **96.25** | 88.51 | **-7.74** | **79.20** | 53.71 | **-25.49** | 99.48 | 61.24 |
-| **Cable** | Object | 97.83 | **99.21** | **+1.38** | 96.07 | **97.56** | **+1.49** | 91.17 | **93.02** | **+1.85** | 68.96 | **70.27** | **+1.31** | 99.52 | 60.17 |
-| **Capsule** | Object | 89.75 | **97.41** | **+7.66** | 98.49 | **98.64** | **+0.15** | **94.04** | 93.82 | -0.22 | **70.43** | 69.51 | -0.92 | 99.46 | 40.15 |
-| **Hazelnut** | Object | 95.54 | **98.46** | **+2.92** | 98.52 | **98.68** | **+0.16** | 91.81 | **92.66** | **+0.85** | 72.27 | **73.70** | **+1.43** | 99.08 | 53.58 |
-| **Metal Nut** | Object | 99.07 | **99.85** | **+0.78** | 96.57 | **96.86** | **+0.29** | **93.25** | 92.41 | -0.84 | **70.67** | 64.60 | -6.07 | 99.97 | 75.27 |
-| **Pill** | Object | 95.94 | **97.52** | **+1.58** | 97.45 | **98.16** | **+0.71** | 94.82 | **95.72** | **+0.90** | 81.29 | **83.56** | **+2.27** | 99.57 | 77.23 |
-| **Screw** | Object | 88.56 | **95.61** | **+7.05** | 99.12 | **99.22** | **+0.10** | **95.19** | 95.13 | -0.06 | **79.88** | 79.44 | -0.44 | 98.50 | 35.17 |
-| **Toothbrush** | Object | **93.89** | 88.89 | **-5.00** | **99.06** | 98.82 | -0.24 | **92.40** | 91.19 | -1.21 | **61.63** | 53.30 | **-8.33** | 94.78 | 47.56 |
-| **Transistor** | Object | 86.92 | **96.46** | **+9.54** | 85.47 | **87.16** | **+1.69** | 75.00 | **77.27** | **+2.27** | 59.82 | **61.94** | **+2.12** | 96.91 | 54.71 |
-| **Zipper** | Object | **98.58** | 97.85 | -0.73 | **98.78** | 98.46 | -0.32 | **96.36** | 95.02 | -1.34 | **80.48** | 74.18 | -6.30 | 99.37 | 49.58 |
-| **Texture Mean** | **5/5** | 91.12% | **98.16%** | **+7.05%** | 93.60% | **96.75%** | **+3.15%** | 81.78% | **90.21%** | **+8.43%** | 53.09% | **61.83%** | **+8.73%** | 99.41% | 43.33% |
-| **Object Mean** | **10/10** | 94.61% | **96.94%** | **+2.33%** | 96.83% | **97.08%** | +0.26% | **92.03%** | 91.47% | -0.55% | **72.46%** | 68.42% | **-4.04%** | 98.66% | 55.47% |
-| **Overall Mean** | **15/15** | 93.44% | **97.35%** | **+3.91%** | 95.75% | **96.97%** | **+1.22%** | 88.61% | **91.05%** | **+2.44%** | 66.01% | **66.22%** | +0.21% | 98.91% | 51.42% |
+| **Carpet** | Texture | **97.99** | 95.35 | -2.64 | **98.55** | 98.50 | -0.05 | **93.32** | 92.56 | -0.76 | 70.29 | **76.10** | **+5.81** | 99.41 / 98.73 | 49.03 / **58.57** |
+| **Grid** | Texture | **100.00** | 99.83 | -0.17 | **99.32** | 99.16 | -0.16 | **97.64** | 97.14 | -0.50 | **86.15** | 83.51 | -2.64 | 100.00 / 99.94 | **51.91** / 46.42 |
+| **Leather** | Texture | 85.67 | **97.35** | **+11.68** | 93.02 | **96.43** | **+3.41** | 77.47 | **87.73** | **+10.26** | 44.30 | **58.58** | **+14.28** | 91.96 / **99.07** | 19.04 / **29.38** |
+| **Tile** | Texture | 96.50 | **97.73** | **+1.23** | 93.42 | **95.24** | **+1.82** | 78.01 | **85.09** | **+7.08** | 25.32 | **46.84** | **+21.52** | 98.59 / **99.13** | 40.85 / **50.27** |
+| **Wood** | Texture | 99.21 | 99.21 | 0.00 | 91.70 | **92.60** | **+0.90** | 81.51 | **83.76** | **+2.25** | 31.40 | **44.58** | **+13.18** | 99.77 / 99.77 | 28.50 / **34.36** |
+| **Bottle** | Object | 100.00 | 100.00 | 0.00 | **98.69** | 98.46 | -0.23 | **95.91** | 93.99 | -1.92 | **77.75** | 69.62 | **-8.13** | 100.00 / 100.00 | **78.23** / 72.56 |
+| **Cable** | Object | 98.18 | **99.44** | **+1.26** | 95.98 | **97.35** | **+1.37** | 90.43 | **92.14** | **+1.71** | 66.35 | **67.40** | **+1.05** | 98.61 / **99.65** | 49.94 / **58.84** |
+| **Capsule** | Object | 93.66 | **97.61** | **+3.95** | 98.57 | **98.64** | **+0.07** | 91.00 | **91.34** | **+0.34** | **66.96** | 66.54 | -0.41 | 98.62 / **99.49** | 40.53 / **40.57** |
+| **Hazelnut** | Object | **99.11** | 98.32 | -0.79 | 98.70 | **98.77** | **+0.07** | 88.58 | **89.24** | **+0.66** | 68.54 | **68.90** | **+0.37** | **99.47** / 98.99 | 54.10 / **55.03** |
+| **Metal Nut** | Object | 99.76 | **99.80** | **+0.04** | 96.61 | **97.02** | **+0.41** | **93.04** | 92.60 | -0.43 | **70.30** | 64.52 | -5.77 | 99.94 / **99.95** | **75.82** / 75.65 |
+| **Pill** | Object | 95.47 | **97.63** | **+2.16** | 97.45 | **98.39** | **+0.94** | 93.67 | **95.79** | **+2.12** | 78.55 | **82.59** | **+4.05** | 99.19 / **99.59** | 71.62 / **77.94** |
+| **Screw** | Object | 88.21 | **94.18** | **+5.97** | 99.14 | **99.22** | **+0.08** | **95.36** | 94.73 | -0.63 | 78.07 | **78.71** | **+0.63** | 95.38 / **98.00** | **39.54** / 34.10 |
+| **Toothbrush** | Object | **93.89** | 89.72 | **-4.17** | **99.05** | 98.81 | -0.24 | **92.97** | 91.61 | -1.36 | **63.70** | 54.93 | **-8.76** | **97.39** / 95.20 | **53.80** / 46.44 |
+| **Transistor** | Object | 96.17 | **96.29** | **+0.12** | 85.15 | **85.34** | **+0.19** | **75.00** | 74.85 | -0.14 | **62.37** | 60.02 | -2.35 | 95.37 / **96.74** | 52.49 / **52.85** |
+| **Zipper** | Object | **98.40** | 98.21 | -0.19 | **98.78** | 98.33 | -0.45 | **96.28** | 94.71 | -1.57 | **80.53** | 73.80 | -6.73 | **99.55** / 99.46 | **57.69** / 48.69 |
+| **Texture Mean** | **5/5** | 95.87% | **97.89%** | **+2.02%** | 95.20% | **96.39%** | **+1.18%** | 85.59% | **89.25%** | **+3.67%** | 51.49% | **61.92%** | **+10.43%** | 97.95 / **99.33** | 37.87 / **43.80** |
+| **Object Mean** | **10/10** | 96.28% | **97.12%** | **+0.84%** | 96.81% | **97.03%** | **+0.22%** | **91.22%** | 91.10% | -0.12% | **71.31%** | 68.70% | **-2.61%** | 98.35 / **98.71** | **57.38** / 56.27 |
+| **Overall Mean** | **15/15** | 96.15% | **97.38%** | **+1.23%** | 96.28% | **96.82%** | **+0.54%** | 89.35% | **90.49%** | **+1.14%** | 64.70% | **66.44%** | **+1.74%** | 98.22 / **98.91** | 50.87 / **52.11** |
 
-- **Phân tích trung thực điểm yếu trên nhóm Object:** Dù `FC-DSKD` bứt phá rất mạnh trên nhóm Texture (`+8.43% PRO@30`, `+8.73% PRO@05`) và nâng Image AUROC trên 7/10 vật thể, chỉ số định vị khắt khe `PRO@0.05` giảm `-4.04%` ở nhóm Object — chủ yếu do `bottle` (`-25.49% PRO@05`) và `toothbrush` (`-5.00% Img`, `-8.33% PRO@05`). Nguyên nhân kỹ thuật: (1) `NormalCalibrator` tính một cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho cả nền đồng nhất lẫn vật thể căn chỉnh, và (2) `toothbrush` chỉ có 12 ảnh `val/good` để ước lượng thống kê hiệu chuẩn.
+#### 5.4.3. Phân Tích Khoa Học Trọng Tâm: Hiệu Quả Toàn Diện & Giải Mã Cơ Chế Đánh Đổi Trên Nhóm Object
+1. **Vượt trội đồng thời trên cả 6 thước đo tổng thể (Overall 15/15) ngay cả khi đối đầu `B0-Clean` đã mạnh hơn (`96.15%`):**
+   - `FC-DSKD` cải thiện **tất cả 6/6 thước đo tổng thể** với `+0` tham số: **`+1.23%` Image AUROC** (`97.38%`), **`+0.70%` Image AP** (`98.91%`), **`+0.54%` Pixel AUROC** (`96.82%`), **`+1.24%` Pixel AP** (`52.11%`), **`+1.14%` PRO@0.30** (`90.49%`), và **`+1.74%` PRO@0.05** (`66.44%`).
+   - Trên nhóm **Texture (5/5)**, mức tăng đặc biệt ấn tượng ở định vị khắt khe `PRO@0.05` (**`+10.43%`**: `tile +21.52%`, `leather +14.28%`, `wood +13.18%`, `carpet +5.81%`), `PRO@0.30` (`+3.67%`), `Pixel AP` (`+5.93%`) và `Image AUROC` (`+2.02%`, riêng `leather +11.68%`).
+   - Trên nhóm **Object (10/10)**, `FC-DSKD` tăng `+0.84%` Image AUROC (`screw +5.97%`, `capsule +3.95%`, `pill +2.16%`, `cable +1.26%`), `+0.36%` Image AP và `+0.22%` Pixel AUROC (`bottle` đã phục hồi hoàn toàn về `100.00%` Image AUROC sau khi sửa lỗi chọn checkpoint & hiệu chuẩn!).
+2. **Giải mã cơ chế đánh đổi `PRO@0.05` trên Object nhờ so sánh cắt bỏ sạch `Cfg-4` vs `Cfg-6` vs `Cfg-7` (Bảng 5.5.4):**
+   - Trước đợt kiểm toán, câu hỏi lớn nhất là nguyên nhân khiến `PRO@0.05` nhóm Object giảm (`-2.61%` trên Full-15 sạch: chủ yếu ở `toothbrush -8.76%`, `bottle -8.13%`, `zipper -6.73%`).
+   - Thực nghiệm cắt bỏ không cần huấn luyện lại (`Cfg-4` chỉ dùng `A1+A2`, không dùng A3) trên Core-5 đã **chứng minh trực tiếp nguyên nhân nhân quả**:
+     - **Chỉ với `A1+A2` (`Cfg-4`):** Định vị tăng đồng thời trên **cả Texture lẫn Object** — Core-5 `PRO@0.30` đạt **`92.17%` (`+1.06%`)**, `PRO@0.05` đạt **`67.90%` (`+4.88%`)**, `Pixel AP` đạt **`54.23%` (`+1.94%`)**, trong đó nhóm Object Core-5 tăng **`PRO@0.05: 73.17% → 74.12% (+0.95%)`** (`screw +3.26%`, `toothbrush +0.43%`)!
+     - **Khi thêm Hiệu chuẩn Z-score toàn cục + Hợp nhất A3a (`Cfg-6`):** Điểm cấp ảnh tăng mạnh (`Core-5 Img: 94.49% → 95.24%`, riêng `tile +5.20%`, `screw +2.56%`) và định vị Texture tiếp tục bứt phá (`Texture PRO@0.05: 58.56% → 61.47%`, riêng `tile +8.58%`), nhưng đi kèm chi phí đánh đổi trên Object `PRO@0.05` (`74.12% → 67.75%`). Lý do vật lý: trên ảnh vật thể căn chỉnh cứng có nền đồng nhất chiếm diện tích lớn, một cặp thống kê toàn cục $(\mu_s^k, \sigma_s^k)$ cộng gộp phương sai của nền và vật thể làm nén tương phản đỉnh biên ở ngưỡng cực khắt khe $\text{FPR} \le 0.05$; thêm vào đó `toothbrush` chỉ có 12 ảnh `val/good` nên ước lượng $(\mu, \sigma)$ có phương sai mẫu lớn.
+     - **Khi thêm Top-$0.1\%$ Tail Scoring A3b (`Cfg-7`):** Giữ nguyên 100% chất lượng bản đồ pixel của `Cfg-6` và tăng thuần túy Image AUROC (`95.24% → 95.40%`: `screw +0.45%`, `tile +0.18%`, `carpet +0.13%`).
 
 ### 5.5. Nghiên Cứu Cắt Bỏ Thành Phần (Ablation Studies — Method A)
 
 > [!NOTE]
-> Kiểm toán ngày `24/11/2026` phát hiện lượt chạy `Cfg-0` trước đó (`89.71%` Img AUROC Core-5) bị **lệch cấu hình đánh giá** (`evaluate_fc_dskd.py` chạy với `omega_ctx=0.5` + Module A3 trên checkpoint `Cfg-0` được huấn luyện/hiệu chuẩn ở `omega_ctx=0.0`), nên số liệu `Cfg-0` cũ không hợp lệ làm mốc đối chứng Gate. Lỗi đã được sửa triệt để trong `scripts/evaluate_fc_dskd.py` và `scripts/run_all_fc_dskd.py`; trọn bộ 8 cấu hình `Cfg-0..Cfg-7` + 3 seeds (`42, 123, 777`) đang được chạy sạch trên Kaggle GPU để điền chính thức vào Bảng 5.5.4.
+> Đợt chạy sạch Mức 3 Wave 1 (`cs331-clean-b0-full15` & `cs331-clean-fc-full15`) đã hoàn tất đánh giá sạch trên Core-5 cho 4 cấu hình cốt lõi (`B0-Clean`, `Cfg-4`, `Cfg-6`, `Cfg-7`). Các cấu hình tách lẻ còn lại (`Cfg-0, 1, 2, 3, 5`) và kiểm định 3 hạt giống (`seeds 42, 123, 777`) đang được thực thi trên Kaggle (`cs331-ablation-core5` & `cs331-multiseed-core5`) để lấp đầy trọn vẹn 8/8 dòng Bảng 5.5.4.
 
 #### 5.5.1. Giao Thức Ablation Đã Đăng Ký Trước (Pre-registered Ablation Protocol)
-**Phạm vi:** 5 danh mục Core-5 (`carpet`, `tile`, `bottle`, `screw`, `toothbrush`), gồm 2 Texture khó và 3 Object đa dạng. Mỗi cấu hình được huấn luyện độc lập từ đầu (3 lần seed khác nhau: 42, 123, 777) để đảm bảo tính ổn định thống kê.
-
-**Thứ tự đăng ký:** Các cấu hình được đề xuất và phê duyệt vào **15/11/2026** (trước khi có bất kỳ kết quả thực nghiệm nào), không được thay đổi sau khi nhìn thấy kết quả.
+**Phạm vi:** 5 danh mục Core-5 (`carpet`, `tile`, `bottle`, `screw`, `toothbrush`), gồm 2 Texture khó và 3 Object đa dạng. Các cấu hình được đăng ký trước vào **15/11/2026**, không thay đổi siêu tham số sau khi xem kết quả.
 
 #### 5.5.2. Ma Trận Cấu Hình Ablation (8 Configurations)
 | Cfg | Tên | A1: Focal Loss | A2: Cross-Student $\ell_{e-d}$ | A3: Calibrated Fusion | Mục tiêu Kiểm Chứng |
 | :---: | :--- | :---: | :---: | :---: | :--- |
-| **Cfg-0** | `Baseline` | ✗ (uniform) | ✗ | ✗ (max scoring) | Điểm khởi đầu (B0-Clean với code mới) |
+| **Cfg-0** | `Baseline` | ✗ (uniform) | ✗ | ✗ (max scoring) | Điểm khởi đầu (B0-Clean qua `FCDSKDTrainer`) |
 | **Cfg-1** | `+A1a-NoFocal` | ✓ ($\omega_{\text{ctx}}=0.5$, $\gamma=0$) | ✗ | ✗ | Tác dụng thuần túy của ngữ cảnh không có focal |
 | **Cfg-2** | `+A1-Full` | ✓ ($\omega_{\text{ctx}}=0.5$, $\gamma=1.0$) | ✗ | ✗ | Tác dụng đầy đủ của Module A1 |
 | **Cfg-3** | `+A2-Only` | ✗ (uniform) | ✓ ($\beta_{\max}=0.15$) | ✗ | Tác dụng thuần túy của Cross-Student Regularization |
-| **Cfg-4** | `+A1+A2` | ✓ Full | ✓ | ✗ | Synergy giữa A1 và A2 (Mục tiêu Training Phase) |
+| **Cfg-4** | `+A1+A2` | ✓ Full | ✓ | ✗ | Synergy giữa A1 và A2 (Training Phase thuần túy) |
 | **Cfg-5** | `+A3-Only` | ✗ (uniform) | ✗ | ✓ (Z-score + fusion) | Tác dụng thuần túy của Calibrated Fusion (Plug-in trên Cfg-0) |
-| **Cfg-6** | `+A1+A2+A3a` | ✓ Full | ✓ | ✓ (Soft-OR + Soft-AND) | Toàn bộ pipeline không có top-$q\%$ scoring |
-| **Cfg-7** | `FC-DSKD` | ✓ Full | ✓ | ✓ Full | Phương pháp đề xuất hoàn chỉnh ($\rho_{\text{tail}}=0.001$) |
+| **Cfg-6** | `+A1+A2+A3a` | ✓ Full | ✓ | ✓ (Soft-OR + Soft-AND, max) | Toàn bộ pipeline không có top-$q\%$ scoring |
+| **Cfg-7** | `FC-DSKD` | ✓ Full | ✓ | ✓ Full ($\rho_{\text{tail}}=0.001$) | Phương pháp đề xuất hoàn chỉnh |
 
 #### 5.5.3. Thước Đo Quyết Định Gate
 Một cấu hình vượt Gate và được phép chuyển sang Stage 2 (Full-15) khi thỏa mãn **cả 3 điều kiện**:
-1. **Δ PRO@0.30 (Texture, Core-5) ≥ +3.0%** so với Cfg-0 (giải quyết điểm nghẽn chính).
-2. **Δ Pixel AUROC (Overall, Core-5) ≥ 0.0%** so với Cfg-0 (không làm hại chỉ số pixel).
-3. **Δ Image AUROC (Overall, Core-5) ≥ -0.5%** so với Cfg-0 (giảm sút ảnh chấp nhận được nếu định vị tốt hơn).
+1. **Δ PRO@0.30 (Texture, Core-5) ≥ +3.0%** so với mốc `B0-Clean` / `Cfg-0`.
+2. **Δ Pixel AUROC (Overall, Core-5) ≥ 0.0%** so với mốc `B0-Clean` / `Cfg-0`.
+3. **Δ Image AUROC (Overall, Core-5) ≥ -0.5%** so với mốc `B0-Clean` / `Cfg-0`.
 
-#### 5.5.4. Bảng Kết Quả Ablation Core-5 (Đang Tái Thực Nghiệm Sạch Mức 3 Trên Kaggle T4x2)
-| Cfg | Image AUROC (Core-5 Mean) | Δ vs B0/Cfg-0 | Pixel AUROC (Core-5 Mean) | Δ vs B0/Cfg-0 | PRO@0.30 Texture Mean | Δ vs B0/Cfg-0 | Trạng thái |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **B0-Clean (Core-5 Ref)** | 92.04% | Ref | 97.48% | Ref | 83.15% | Ref | Mốc B0 chuẩn (đợt chạy 1) |
-| **Cfg-0** | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | *Bản cũ (`89.71%`) vô hiệu do lệch `omega_ctx`* |
-| **Cfg-1..Cfg-6** | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | Đang chạy trên `cs331-ablation-core5` & `cs331-clean-fc-full15` |
-| **Cfg-7 (Đợt chạy 1)** | **94.94%** | **+2.90% vs B0** | **97.92%** | **+0.44% vs B0** | **88.71%** | **+5.56% vs B0** | Đang tái kiểm chứng với trainer đã sửa + 3 seeds |
+#### 5.5.4. Bảng Kết Quả Ablation Core-5 (Sạch Mức 3, `seed=42`, `NEAREST` Mask)
+| Cfg | Cấu hình | Core-5 Img AUROC | Core-5 Pix AUROC | Core-5 PixAP | Core-5 PRO@30 | Core-5 PRO@05 | Tex PRO@30 (Δ vs B0) | Tex PRO@05 | Obj PRO@05 | Trạng thái Gate / Thực nghiệm |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **B0-Clean** | Baseline gốc (đã sửa) | 95.32% | 97.77% | 52.29% | 91.11% | 63.02% | 85.67% (Ref) | 47.80% | 73.17% | **Hoàn tất (Mốc chuẩn)** |
+| **Cfg-0** | Baseline qua FC pipeline | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
+| **Cfg-1** | `+A1a (Context, γ=0)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
+| **Cfg-2** | `+A1 Full (Ctx+Focal)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
+| **Cfg-3** | `+A2 Only (Asym e-d)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
+| **Cfg-4** | **`+A1+A2` (No A3)** | 94.49% (-0.83) | 97.92% (+0.15) | **54.23%** (+1.94) | **92.17%** (+1.06) | **67.90%** (+4.88) | 88.09% (+2.42) | 58.56% | **74.12%** (+0.95) | **Hoàn tất (Đỉnh định vị pixel/PRO)** |
+| **Cfg-5** | `+A3 Only (Plug-in)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
+| **Cfg-6** | **`+A1+A2+A3a` (Max)** | 95.24% (-0.08) | **98.05%** (+0.28) | 52.39% (+0.10) | 91.60% (+0.48) | 65.24% (+2.21) | **88.83% (+3.16)** | **61.47%** | 67.75% (-5.42) | **VƯỢT GATE 3/3 tiêu chí** |
+| **Cfg-7** | **`FC-DSKD` (Full)** | **95.40%** (+0.08) | **98.05%** (+0.28) | 52.39% (+0.10) | 91.60% (+0.48) | 65.24% (+2.21) | **88.83% (+3.16)** | **61.47%** | 67.75% (-5.42) | **VƯỢT GATE 3/3 (Tốt nhất cân bằng AD+AL)** |
 
-### 5.6. Phân Tích Độ Phức Tạp & Hiệu Năng Tính Toán
-| Mô hình | Tổng Tham số (M) | Tham số Trainable (M) | FLOPs (G) | MACs (G) | Trọng số FP32 / File `.pth` | Thời gian Train (200 ep, T4) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **B0-Paper (Table 6)** | 39.30 | — | — | 6.17 | 105 MB (RAM) | — |
-| **B0-Clean (Thực đo PyTorch)** | **12.549** (`12,548,608`) | **9.766** (`9,765,824`) | **13.787** | **6.893** | 47.87 MB / 122.65 MB | ~20 – 24 phút / cat |
-| **Method A (FC-DSKD)** | **12.549** (`+0.00%`) | **9.766** (`+0.00%`) | **13.787** (+~0.01G ops) | **6.893** | 47.87 MB (+940 B JSON) | 24.3 phút TB / cat (10.3–46.2m) |
+*(Kiểm định đa hạt giống 3 seeds `42, 123, 777` báo cáo `Mean ± Std` trên Core-5 cho `B0-Clean` và `FC-DSKD` sẽ được điền ngay khi kernel `cs331-multiseed-core5` hoàn tất.)*
 
-*(Số đo GPU Latency ms/img, Throughput FPS và Peak VRAM MB trên NVIDIA Tesla T4 được xuất tự động qua `scripts/profile_gpu.py` trong đợt chạy Mức 3.)*
+### 5.6. Phân Tích Độ Phức Tạp & Hiệu Năng Tính Toán Thực Đo (NVIDIA Tesla T4 GPU)
+
+Số liệu thực đo trực tiếp trên phần cứng **NVIDIA Tesla T4** (16 GB VRAM, `256×256`, 20 bước warmup + 100 bước đo đồng bộ `torch.cuda.synchronize()`, xuất tại `results/baseline_b0_clean/gpu_profiling.json` bởi [scripts/profile_gpu.py](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/scripts/profile_gpu.py)):
+
+| Mô hình / Chế độ | Tổng Params | Trainable Params | FLOPs / MACs | Latency (ms/ảnh) `bs=1` | Throughput `bs=1` | Latency (ms/ảnh) `bs=16` | Throughput `bs=16` | Peak VRAM Infer (`bs=1` / `16`) | Peak VRAM Train (`bs=16`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **B0-Paper (Table 6)** | 39.30M | — | — / 6.17G | — (217 ms CPU) | — | — | — | 105 MB (RAM) | — |
+| **DSKDModel Forward (`bs=1`)** | **12.549M** (`12,548,608`) | **9.766M** (`9,765,824`) | **13.787G / 6.893G** | 9.55 ± 2.72 ms | 104.71 FPS | — | — | 62.72 MB / — | — |
+| **B0-Clean (End-to-End)** | **12.549M** | **9.766M** | **13.787G / 6.893G** | **11.90 ± 1.60 ms** (`p95: 12.54`) | **84.00 FPS** | **5.84 ms/ảnh** | **171.11 FPS** | **73.97 MB / 324.47 MB** | ~1.30 GB |
+| **FC-DSKD (Method A, End-to-End)** | **12.549M** (`+0.00%`) | **9.766M** (`+0.00%`) | **13.787G / 6.893G** | **12.53 ± 0.46 ms** (`p95: 12.92`) | **79.84 FPS** | **6.46 ms/ảnh** | **154.90 FPS** | **75.03 MB / 324.47 MB** | **1,333.06 MB** (`1.30 GB`) |
+
+- **Đánh giá tính thực tiễn công nghiệp:**
+  - Dung lượng trọng số FP32 của toàn bộ mô hình chỉ **`47.87 MB`** (file `best_checkpoint.pth` lưu kèm 2 trạng thái Adam là `122.65 MB`, tệp thống kê `calibration_stats.json` chỉ thêm `~940 bytes`).
+  - Nhờ tối ưu tái sử dụng đặc trưng $L_2$/ngữ cảnh và bỏ qua tính toán $M_{e-d}^k$ khi $\zeta = 0.0$ trong `FCDSKDAnomalyScorer`, toàn bộ quy trình hậu xử lý A3 (tính ngữ cảnh $3\times 3$, hiệu chuẩn Z-score, hợp nhất cộng hưởng, lọc Gaussian $\sigma=4.0$, Top-$0.1\%$) chỉ tăng thêm **`+0.62 ms/ảnh`** (`+5.2%`) và **`+1.06 MB` VRAM** ở `bs=1`, đạt tốc độ thời gian thực **`79.84 FPS`** (`154.90 FPS` ở `bs=16`) trên một GPU biên phổ thông Tesla T4.
 
 ---
 
 ## 6. KẾT LUẬN, HẠN CHẾ & HƯỚNG PHÁT TRIỂN (CONCLUSION)
 
-### 6.1. Tổng kết Giai đoạn 1 (Baseline Verification)
-- Đồ án đã tái hiện mô hình Baseline DSKD (`B0-Clean`) trên 15 danh mục MVTec AD theo thiết lập 3-tầng ResNet-18 (`12.549M` params, `13.787G` FLOPs), đạt trung bình `93.44%` Image AUROC, `95.75%` Pixel AUROC và `88.61%` PRO@0.30 ở đợt chạy đầu tiên.
-- Đã định vị rõ điểm nghẽn lớn nhất nằm ở nhóm bề mặt kết cấu Texture (`wood`, `leather`, `tile`) và các vật thể yêu cầu độ nhạy cấu trúc cao (`transistor`, `capsule`, `screw`).
+### 6.1. Tổng kết Giai đoạn 1 (Tái hiện sạch `B0-Clean`)
+- Đồ án đã tái hiện hoàn chỉnh và xác minh sạch 100% mô hình Baseline DSKD (`B0-Clean`, `12.549M` params, `13.787G` FLOPs, `84.00 FPS` trên T4) trên toàn bộ 15 danh mục MVTec AD với giao thức Zero Test Leakage nghiêm ngặt (`val/good` checkpoint selection, `NEAREST` mask resize).
+- `B0-Clean` đạt trung bình **`96.15%` Image AUROC**, **`98.22%` Image AP**, **`96.28%` Pixel AUROC**, **`50.87%` Pixel AP**, **`89.35%` PRO@0.30** và **`64.70%` PRO@0.05** — khẳng định chất lượng tái hiện vững chắc (chỉ lệch `-1.17%` Pixel AUROC so với bài báo gốc dù chỉ dùng 80% ảnh huấn luyện) đồng thời định vị chính xác điểm nghẽn định vị tại nhóm kết cấu Texture (`PRO@30 = 85.59%`, `PRO@05 = 51.49%`).
 
-### 6.2. Tiến độ Giai đoạn 2 (Method A `FC-DSKD`) & Kiểm toán Độ tin cậy
-- **Cài đặt & Kiểm thử:** Toàn bộ mã nguồn Method A đã đóng gói hoàn chỉnh với `+0.00M` tham số học được, vượt qua **24/24 bài kiểm thử đơn vị** (`tests/`) và bài kiểm thử hồi quy sau đợt kiểm toán `24/11/2026`.
-- **Kết quả sơ bộ Full-15 (đợt chạy 1):** `FC-DSKD` nâng Image AUROC lên **97.35%** (`+3.91%`), Pixel AUROC lên **96.97%** (`+1.22%`), PRO@0.30 lên **91.05%** (`+2.44%`), đặc biệt bứt phá trên nhóm Texture (`+7.05% Img`, `+8.43% PRO@30`, `+8.73% PRO@05`).
-- **Tái thực nghiệm sạch Mức 3:** Đang chạy song song trên Kaggle GPU để cung cấp bộ số liệu sạch 100% (trainer đã sửa lỗi chọn checkpoint + hiệu chuẩn trên `best_checkpoint`, mask `NEAREST`, đầy đủ Ablation `Cfg-0..7`, đa hạt giống 3 seeds `42, 123, 777`, profiling T4 và ảnh heatmap MVTec AD thật).
+### 6.2. Tổng kết Giai đoạn 2 (Method A `FC-DSKD` — Sinh viên 1)
+- **Độ tin cậy kỹ thuật:** Toàn bộ mã nguồn Method A (`+0.00M` tham số học được) vượt qua **24/24 bài kiểm thử đơn vị** + kiểm thử hồi quy và được xác minh 15/15 danh mục chọn đúng `best_checkpoint.pth` trên `val/good` khớp tuyệt đối với `NormalCalibrator`.
+- **Hiệu quả thực nghiệm sạch (Full-15 MVTec AD):** Ngay cả trên nền `B0-Clean` sạch đã rất mạnh (`96.15%`), `FC-DSKD` vượt trội trên **tất cả 6/6 thước đo tổng thể**: **`97.38%` Image AUROC (`+1.23%`)**, **`98.91%` Image AP (`+0.70%`)**, **`96.82%` Pixel AUROC (`+0.54%`)**, **`52.11%` Pixel AP (`+1.24%`)**, **`90.49%` PRO@0.30 (`+1.14%`)**, và **`66.44%` PRO@0.05 (`+1.74%`)**.
+- **Đột phá trên bề mặt Texture & Hiệu năng thời gian thực:** Nhóm Texture bứt phá đồng loạt (`+2.02% Img`, `+5.93% PixAP`, `+3.67% PRO@30`, **`+10.43% PRO@05`**) trong khi vẫn duy trì tốc độ suy luận **`79.84 FPS` (`12.53 ms/ảnh`, `75.03 MB` VRAM)** trên NVIDIA Tesla T4 (`+0.62 ms` overhead so với `B0-Clean`).
+- **Phát hiện khoa học từ Ablation (`Cfg-4` vs `Cfg-6/7`):** Xác nhận rõ ràng vai trò bổ trợ của từng nhóm mô-đun — `A1+A2` (`Cfg-4`) nâng đồng đều chất lượng định vị trên cả Texture lẫn Object (`PRO@05 +4.88%` trên Core-5), còn `A3` (`Cfg-6/7`) nâng mạnh phát hiện cấp ảnh và Texture `PRO@05` với sự đánh đổi có thể giải thích được về mặt toán học trên Object `PRO@05`.
 
 ### 6.3. Hạn Chế & Mối Đe Dọa Tính Hợp Lệ (Limitations & Threats to Validity)
-1. **Hiệu chuẩn toàn cục trên nhóm Object:** Dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ chung cho cả nền và vật thể làm giảm `PRO@0.05` trên một số vật thể căn chỉnh cứng (`bottle`, `toothbrush`); hướng khắc phục là *spatial-aware calibration*.
-2. **Độ nhạy trên danh mục ít mẫu validation:** Với `toothbrush` (chỉ 12 ảnh `val/good`), thống kê hiệu chuẩn có phương sai lớn.
-3. **Tính "Lightweight" còn chờ Method B (`Lite-DSKD`):** Method A tối ưu chất lượng với `+0` tham số nhưng chưa nén sâu FLOPs/Params; mục tiêu nén biên toàn diện sẽ được hoàn thiện khi Thành viên 2 hoàn tất Method B và tổ hợp `C1`.
+1. **Đánh đổi của hiệu chuẩn toàn cục A3 trên nhóm Object căn chỉnh cứng:** Thực nghiệm tách lớp `Cfg-4` vs `Cfg-6` chứng minh việc dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho nền và vật thể làm giảm `PRO@0.05` trên Object (`71.31% → 68.70%` Full-15; `bottle`, `toothbrush`, `zipper`). Hướng phát triển trực tiếp là *spatial-aware / foreground-masked calibration* hoặc chọn linh hoạt `Cfg-4` cho tác vụ thuần định vị vật thể căn chỉnh.
+2. **Độ nhạy thống kê trên danh mục cực ít mẫu validation:** Với `toothbrush` (chỉ 12 ảnh `val/good`), ước lượng $(\mu, \sigma)$ có phương sai cao dẫn tới giảm `-4.17%` Image AUROC.
+3. **Các thí nghiệm Wave 2 đang hoàn tất & Phạm vi Method B:** Các cấu hình ablation tách lẻ (`Cfg-0, 1, 2, 3, 5`) và kiểm định 3 hạt giống (`42, 123, 777`) đang chạy trên Kaggle để bổ sung độ tin cậy thống kê `Mean ± Std`. Song song, mục tiêu nén nhẹ sâu về tham số và FLOPs (**Method B: `Lite-DSKD`** và tổ hợp **`C1`**) đang do Thành viên 2 đảm nhiệm và sẽ được tích hợp khi hoàn tất.

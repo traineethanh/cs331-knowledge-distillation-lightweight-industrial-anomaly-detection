@@ -3,9 +3,37 @@
 > **Đề tài:** *Knowledge Distillation-Based Lightweight Industrial Anomaly Detection* (Phát hiện Bất thường Công nghiệp Nhẹ dựa trên Chưng cất Tri thức)  
 > **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* — Liyi Yao & Shaobing Gao (`arXiv:2402.00448v1`, 01/02/2024; tệp PDF cục bộ: [2402.00448v1.pdf](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/papers/2402.00448v1.pdf))  
 > **Bộ dữ liệu chuẩn (Benchmark):** MVTec Anomaly Detection (MVTec AD — 15 danh mục: 5 Texture + 10 Object)  
-> **Ngày kiểm toán độc lập:** `2026-11-24`  
-> **Trạng thái kho mã nguồn kiểm toán:** Nhánh `main`, commit HEAD `a00a936` (+ các bản sửa lỗi kỹ thuật được áp dụng trong đợt kiểm toán này)  
+> **Ngày kiểm toán độc lập ban đầu:** `2026-11-24` | **Cập nhật xác minh tái thực nghiệm sạch Mức 3 (Wave 1 + K5):** `2026-11-25`  
+> **Trạng thái kho mã nguồn kiểm toán:** Nhánh `main`, đã áp dụng trọn bộ bản vá kiểm toán (`912dc4e` + cập nhật kết quả sạch Wave 1 & hình thật K5; chưa `git push`).  
 > **Nguyên tắc kiểm toán:** Mọi nhận định, con số, phương trình và trạng thái hoàn thành trong báo cáo này đều được xác minh trực tiếp từ mã nguồn, lịch sử Git, tệp PDF bài báo gốc, tệp JSON/CSV kết quả, tệp `training_summary.json`, `calibration_stats.json` và các kho lưu trữ `.zip` thực tế trong workspace. Tuyệt đối không suy đoán, không che giấu kết quả âm tính và không phân loại phần việc chưa hoàn thành là đã hoàn thành.
+
+---
+
+> [!IMPORTANT]
+> ## CẬP NHẬT XÁC MINH SAU TÁI THỰC NGHIỆM SẠCH MỨC 3 — WAVE 1 & K5 (`2026-11-25`)
+>
+> Sau khi người dùng phê duyệt kế hoạch Mức 3 (sửa mask resize sang `InterpolationMode.NEAREST`, tái chạy sạch Full-15 + Ablation + Multi-seed + GPU Profiling + Hình MVTec AD thật trên Kaggle GPU; giữ nguyên ranh giới không đụng vào phần Method B của Thành viên 2), **Wave 1 (`K1`, `K2`) và `K5 (Real Visuals)` đã hoàn tất và được kiểm toán chéo 100% từ JSON gốc**:
+>
+> | Hạng mục Kiểm toán | Trạng thái (`2026-11-25`) | Bằng chứng xác minh trực tiếp |
+> | :--- | :---: | :--- |
+> | **F-01** (Val-only checkpoint + Calibration khớp `best_checkpoint.pth`) | **ĐÃ KHẮC PHỤC & XÁC MINH 30/30 RUNS** | 15/15 `B0-Clean` (`trannthanhh/cs331-clean-b0-full15`) & 15/15 `FC-DSKD` (`trannthanhh/cs331-clean-fc-full15`) đều có `160 None + 40 Val epochs`, `best_val_loss == min(val_loss_total)` khớp tuyệt đối. `B0-Clean` tăng `+2.71%` Img AUROC (`93.44% -> 96.15%`). |
+> | **F-02** (Lỗi đánh giá `Cfg-0` & cờ Ablation) | **ĐÃ VÁ MÃ NGUỒN — ĐANG CHẠY K3** | `Cfg-4`, `Cfg-6`, `Cfg-7` sạch trên Core-5 đã hoàn tất trong K2; `Cfg-0, 1, 2, 3, 5` đang chạy trên `trannthanhh/cs331-ablation-core5`. |
+> | **F-03** (5 ảnh giả lập trong `docs/figures/`) | **ĐÃ THAY THẾ 100% BẰNG ẢNH THẬT** | `trannthanhh/cs331-real-visuals` đã sinh 10 ảnh MVTec AD thật; 5 hình trong `docs/figures/` đã được thay bằng heatmap `B0-Clean vs FC-DSKD`, phân rã $M_{t-e}/M_{t-d}/M_{\text{fuse}}$, và đường cong 200 epochs thật (kiểm tra thị giác 5/5 đạt chuẩn). |
+> | **F-04** (Sai lệch `carpet` & thiếu 14 JSON B0) | **ĐÃ KHẮC PHỤC 100%** | `results/baseline_b0_clean/` có đủ 15/15 JSON/CSV + 15/15 `training_history.json` từ cùng 1 phiên sạch (`carpet` = `97.99% Img / 98.55% Pix / 93.32% PRO@30 / 70.29% PRO@05`). |
+> | **F-05** (Ablation `Cfg-1..6` & 3 seeds) | **HOÀN TẤT 1 PHẦN (WAVE 2 ĐANG CHẠY)** | Đã có `B0-Clean`, `Cfg-4 (+A1+A2)`, `Cfg-6 (+A1+A2+A3a)`, `Cfg-7 (Full)` sạch trên Core-5 (chứng minh nhân quả cơ chế A3); chờ `K3` (`Cfg-0,1,2,3,5`) và `K4` (`seeds 123, 777`). |
+> | **F-06** (`evaluate_fc_dskd.py` crash sinh ảnh) | **ĐÃ KHẮC PHỤC 100%** | 25/25 ảnh `*_qualitative_comparison.png` của K2 (`cfg7/4/6`) sinh thành công, không crash. |
+> | **F-07 & F-09 & F-13** (Báo cáo, `PRO@0.05`, FLOPs `13.787G`, README) | **ĐÃ CẬP NHẬT ĐỒNG BỘ** | `docs/CS331_RESEARCH_REPORT.md` & 2 tệp `README.md` đã cập nhật đủ 6 thước đo, FLOPs `13.787G`, ảnh thật và ghi chú đồng bộ `NEAREST` cho Thành viên 2. |
+> | **F-10** (Profiling thực tế trên Tesla T4 GPU) | **ĐÃ ĐO THỰC TẾ 100%** | `results/baseline_b0_clean/gpu_profiling.json`: `12.549M` params, `13.787G` FLOPs, `B0-Clean`: `11.90 ms (84.00 FPS, 73.97 MB)`, `FC-DSKD`: `12.53 ms (79.84 FPS, 75.03 MB)` tại `bs=1` (`+0.62 ms` overhead!), `154.90 FPS` tại `bs=16`, Train Peak VRAM `1,333.06 MB`. |
+> | **F-11** (Mask resize `NEAREST`) | **ĐÃ THỐNG NHẤT & ÁP DỤNG** | `mvtec.py` dùng `InterpolationMode.NEAREST` (+ unit test); đã ghi chú bắt buộc đồng bộ cho Thành viên 2 trước khi merge. |
+> | **F-08** (Method B `Lite-DSKD` & `C1`) | **THUỘC PHẠM VI THÀNH VIÊN 2** | Giữ nguyên ranh giới phân công, không tự ý cài đặt hay tạo số liệu giả. |
+>
+> **Kết quả định lượng sạch Mức 3 (Full-15 MVTec AD, `seed=42`, `NEAREST`, Val-Only Checkpoint):**
+> - **Overall (15/15):** `B0-Clean` vs **`FC-DSKD (Cfg-7)`**: Image AUROC **`96.15% → 97.38% (+1.23%)`**, Image AP **`98.22% → 98.91% (+0.70%)`**, Pixel AUROC **`96.28% → 96.82% (+0.54%)`**, Pixel AP **`50.87% → 52.11% (+1.24%)`**, PRO@0.30 **`89.35% → 90.49% (+1.14%)`**, PRO@0.05 **`64.70% → 66.44% (+1.74%)`** (*thắng trên 6/6 thước đo tổng thể*).
+> - **Texture (5/5):** Image AUROC `+2.02%` (`97.89%`), Pixel AUROC `+1.18%` (`96.39%`), Pixel AP `+5.93%` (`43.80%`), PRO@0.30 `+3.67%` (`89.25%`), **PRO@0.05 `+10.43%` (`51.49% → 61.92%`)**.
+> - **Object (10/10):** Image AUROC `+0.84%` (`97.12%`), Pixel AUROC `+0.22%` (`97.03%`), PRO@0.30 `-0.12%` (`91.10%`), PRO@0.05 `-2.61%` (`71.31% → 68.70%`).
+> - **Phát hiện nhân quả từ Core-5 Ablation (`Cfg-4` vs `Cfg-6/7`):** `Cfg-4 (+A1+A2, không A3)` tăng định vị đồng thời trên **cả Texture lẫn Object** (`Core-5 PRO@30: 91.11% → 92.17%`, `Core-5 PRO@05: 63.02% → 67.90% (+4.88%)`, `Object PRO@05: 73.17% → 74.12% (+0.95%)`). Việc bổ sung A3a (`Cfg-6`) kéo mạnh `Core-5 Image AUROC` (`94.49% → 95.24%`) và `Texture PRO@05` (`58.56% → 61.47%`) nhưng gây đánh đổi giảm `Object PRO@05` (`74.12% → 67.75%`); sau đó A3b Top-$0.1\%$ (`Cfg-7`) tăng thuần `Image AUROC` lên `95.40%` (`+0.16%`) mà không ảnh hưởng bản đồ pixel.
+>
+> *(Lưu ý: Các bảng chi tiết lịch sử bên dưới trong Phần I–V giữ nguyên dấu vết kiểm toán ban đầu ngày `2026-11-24` để đảm bảo tính minh bạch lịch sử trước–sau kiểm toán; số liệu báo cáo chính thức nằm tại [CS331_RESEARCH_REPORT.md](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/CS331_RESEARCH_REPORT.md).)*
 
 ---
 
@@ -460,8 +488,10 @@ Nguyên nhân: `DataLoader(shuffle=True, num_workers=2)` chưa gán `generator` 
 4. **Phối hợp với Thành viên 2:** Chốt mốc hoàn thành mã nguồn và thực nghiệm Method B (`Lite-DSKD`) và tổ hợp `C1`.
 
 ### 2.3. Đánh giá Mức độ Sẵn sàng Nộp Báo cáo (Readiness Assessment)
-- **Hiện trạng:** **`CHƯA SẴN SÀNG NỘP NGAY (NOT READY FOR FINAL SUBMISSION)`** nếu nộp nguyên trạng hiện tại do 4 phát hiện Critical (`F-01` đến `F-04`) và việc thiếu Ablation `Cfg-1..6` + Method B.
-- **Triển vọng sau khi hoàn tất kế hoạch hành động:** Nền tảng lý thuyết, cấu trúc mô-đun hóa mã nguồn và tín hiệu cải thiện thực tế của Method A trên Texture (`+8.43% PRO@30`, `+7.05% Img AUROC`) là **rất mạnh và có giá trị khoa học thực chất**. Sau khi hoàn tất 1 phiên chạy Kaggle T4x2 (~5–6 giờ GPU) để vá các lỗ hổng thực nghiệm Method A và đồng bộ phần Method B từ Thành viên 2, đồ án hoàn toàn đủ sức đạt chất lượng bảo vệ xuất sắc.
+- **Hiện trạng sau Kiểm toán ban đầu (`2026-11-24`):** Từng ở mức `CHƯA SẴN SÀNG NỘP NGAY` do 4 lỗi Critical (`F-01`–`F-04`), thiếu Profiling T4 và ảnh thật.
+- **Hiện trạng sau Wave 1 + K5 Real Visuals (`2026-11-25`):**
+  - **Phần Baseline `B0-Clean` & Method A (`FC-DSKD` — Thành viên 1):** **`SẴN SÀNG CAO (NEAR-FINAL — ĐÃ GIẢI QUYẾT 4/4 LỖI CRITICAL)`** — đã hoàn tất Full-15 sạch 100% (30/30 runs val-only checkpoint), GPU Profiling Tesla T4 thực tế, 5/5 hình thật MVTec AD thay thế ảnh giả lập, và bằng chứng nhân quả `Cfg-4 vs Cfg-6/7`. Chỉ còn chờ hoàn tất Wave 2 (`K3` cho `Cfg-0,1,2,3,5` và `K4` cho 3 seeds `Mean ± Std`) để đạt mức hoàn hảo 100% về độ vững thống kê.
+  - **Toàn bộ Đồ án (2 thành viên):** Chờ Thành viên 2 hoàn tất **Method B (`Lite-DSKD`)** (đồng bộ quy ước `NEAREST` mask) và hợp nhất **`C1`** trước khi chốt bản nộp cuối cùng.
 
 ---
 
