@@ -71,7 +71,10 @@ class TrainingVisualizer:
         if "train_loss_total" in history:
             ax1.plot(epochs, history["train_loss_total"], label="Train Total Loss", color="#2ca02c", linewidth=2.2)
         if has_val:
-            ax1.plot(epochs, history["val_loss_total"], label="Validation Loss (Normal)", color="#d62728", linewidth=2.0, linestyle="--")
+            val_pairs = [(ep, v) for ep, v in zip(epochs, history["val_loss_total"]) if v is not None]
+            if val_pairs:
+                val_eps, val_vals = zip(*val_pairs)
+                ax1.plot(val_eps, val_vals, label="Validation Loss (Normal)", color="#d62728", linewidth=2.0, linestyle="--", marker="o", markersize=2.5)
         ax1.set_xlabel("Epoch", fontsize=11, fontweight="bold")
         ax1.set_ylabel("Total Loss", fontsize=11, fontweight="bold")
         ax1.set_title("Loss Convergence & Generalization", fontsize=12, fontweight="bold")
@@ -136,8 +139,14 @@ class TrainingVisualizer:
         val_base = baseline_history.get("val_loss_total", baseline_history.get("train_loss_total", []))
         val_a = method_a_history.get("val_loss_total", method_a_history.get("train_loss_total", []))
 
-        ax2.plot(epochs_base, val_base, label="Baseline B0-Clean", color="#7f7f7f", linewidth=2.0, linestyle="--")
-        ax2.plot(epochs_a, val_a, label="Method A (FC-DSKD)", color="#2ca02c", linewidth=2.2)
+        vb_pairs = [(ep, v) for ep, v in zip(epochs_base, val_base) if v is not None]
+        va_pairs = [(ep, v) for ep, v in zip(epochs_a, val_a) if v is not None]
+        if vb_pairs:
+            ep_b, v_b = zip(*vb_pairs)
+            ax2.plot(ep_b, v_b, label="Baseline B0-Clean", color="#7f7f7f", linewidth=2.0, linestyle="--")
+        if va_pairs:
+            ep_a, v_a = zip(*va_pairs)
+            ax2.plot(ep_a, v_a, label="Method A (FC-DSKD)", color="#2ca02c", linewidth=2.2)
         ax2.set_xlabel("Epoch", fontsize=11, fontweight="bold")
         ax2.set_ylabel("Validation Loss (Normal Data)", fontsize=11, fontweight="bold")
         ax2.set_title(f"Validation Convergence Fidelity ({category})", fontsize=12, fontweight="bold")

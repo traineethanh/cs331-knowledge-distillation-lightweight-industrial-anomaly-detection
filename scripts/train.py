@@ -123,10 +123,14 @@ def main() -> None:
 
     print(f"Dataset loaded: {len(train_dataset)} train samples, {len(val_dataset)} validation samples.")
 
+    train_generator = torch.Generator()
+    train_generator.manual_seed(seed)
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
         shuffle=True,
+        generator=train_generator,
         num_workers=num_workers if device.type == "cuda" else 0,
         pin_memory=(device.type == "cuda"),
     )

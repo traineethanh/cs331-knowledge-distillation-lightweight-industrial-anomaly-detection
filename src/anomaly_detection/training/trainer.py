@@ -180,18 +180,28 @@ class DSKDTrainer:
             if val_loader is not None and (epoch % val_frequency == 0 or epoch == epochs):
                 val_metrics = self.validate(val_loader)
 
-            val_total = val_metrics.get("val_loss_total", train_metrics["loss_total"])
+            # Track history without polluting val_loss_total with train_loss_total
+            val_logged: Optional[float] = (
+                val_metrics["val_loss_total"]
+                if val_metrics
+                else (None if val_loader is not None else train_metrics["loss_total"])
+            )
 
-            # Track history
             self.history["epoch"].append(epoch)
             self.history["train_loss_e"].append(train_metrics["loss_e"])
             self.history["train_loss_d"].append(train_metrics["loss_d"])
             self.history["train_loss_total"].append(train_metrics["loss_total"])
-            self.history["val_loss_total"].append(val_total)
+            self.history["val_loss_total"].append(val_logged)
 
-            is_best = val_total < best_val_loss
-            if is_best:
-                best_val_loss = val_total
+            # Select best checkpoint strictly on validation epochs when val_loader is provided
+            if val_loader is not None:
+                is_best = bool(val_metrics) and (val_metrics["val_loss_total"] < best_val_loss)
+                if is_best:
+                    best_val_loss = val_metrics["val_loss_total"]
+            else:
+                is_best = train_metrics["loss_total"] < best_val_loss
+                if is_best:
+                    best_val_loss = train_metrics["loss_total"]
 
             # Save latest checkpoint
             checkpoint_state = {
@@ -209,8 +219,8 @@ class DSKDTrainer:
             )
 
             # Console output
-            val_str = f" | Val: {val_total:.5f}" if val_metrics else ""
-            best_mark = " [*Best*]" if is_best and val_metrics else ""
+            val_str = f" | Val: {val_metrics['val_loss_total']:.5f}" if val_metrics else ""
+            best_mark = " [*Best*]" if is_best and (val_metrics or val_loader is None) else ""
             print(
                 f"Epoch [{epoch:3d}/{epochs:3d}] ({epoch_duration:.2f}s) "
                 f"Loss_E: {train_metrics['loss_e']:.5f} | "

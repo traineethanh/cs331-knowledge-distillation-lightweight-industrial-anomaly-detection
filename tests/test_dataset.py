@@ -144,6 +144,22 @@ class TestConfigAndDataset(unittest.TestCase):
             self.assertEqual(len(train_single), 1)
             self.assertEqual(len(val_single), 0)
 
+    def test_mask_transform_uses_nearest_interpolation(self) -> None:
+        """Verify ground-truth masks use NEAREST interpolation (no intermediate gray values)."""
+        from torchvision import transforms as tv_transforms
+        from anomaly_detection.data.mvtec import build_mask_transform
+
+        t = build_mask_transform(resize_shape=64)
+        resize_op = t.transforms[0]
+        self.assertIsInstance(resize_op, tv_transforms.Resize)
+        self.assertEqual(resize_op.interpolation, tv_transforms.InterpolationMode.NEAREST)
+
+        # Create a 128x128 binary mask and verify output before binarization is strictly {0.0, 1.0}
+        arr = np.zeros((128, 128), dtype=np.uint8)
+        arr[30:50, 30:50] = 255
+        out = t(Image.fromarray(arr, mode="L"))
+        self.assertTrue(set(out.unique().tolist()).issubset({0.0, 1.0}))
+
 
 if __name__ == "__main__":
     unittest.main()

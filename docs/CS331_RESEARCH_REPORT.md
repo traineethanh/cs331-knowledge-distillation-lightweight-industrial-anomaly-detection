@@ -6,24 +6,70 @@
 - **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* (`arXiv:2402.00448v1`, Liyi Yao & Shaobing Gao, 2024)
 - **Tập dữ liệu Thực nghiệm:** MVTec Anomaly Detection (MVTec AD)
 - **Môi trường Huấn luyện:** Kaggle GPU (Tesla T4) & GitHub Version Control
-- **Trạng thái Báo cáo:** Cập nhật kết quả Tái hiện Baseline (15/15 categories); Các mục Cải tiến ở trạng thái chờ thực nghiệm.
+- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026); đã cài đặt & chạy sơ bộ Full-15 cho Baseline `B0-Clean` và Method A (`FC-DSKD`), hiện đang chạy đợt tái thực nghiệm sạch Mức 3 trên Kaggle GPU sau khi vá lỗi chọn checkpoint, thống nhất nội suy mask `NEAREST` và bổ sung Ablation `Cfg-0..7` + 3 seeds. Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
 
 ---
 
 ## 1. GIỚI THIỆU (INTRODUCTION)
 
-### 1.1. Bối cảnh & Định nghĩa Bài toán
+### 1.1. Bối cảnh & Thách thức Công nghiệp
 Trong các dây chuyền sản xuất công nghiệp hiện đại, việc tự động hóa kiểm tra khuyết tật bề mặt sản phẩm đóng vai trò sống còn nhằm nâng cao năng suất và giảm thiểu chi phí lỗi. Tuy nhiên, bài toán phát hiện bất thường bề mặt đối mặt với ba thách thức cốt lõi:
 1. **Mất cân bằng dữ liệu cực đoan:** Dữ liệu sản xuất thực tế hầu như chỉ có sản phẩm đạt chuẩn (normal samples), trong khi sản phẩm lỗi (anomalies) cực kỳ hiếm gặp và muôn hình vạn trạng. Do đó, mô hình bắt buộc phải được huấn luyện theo cơ chế **Học không giám sát một lớp (Unsupervised / One-Class Learning)**.
 2. **Yêu cầu kép về Phát hiện & Định vị:** Mô hình không chỉ phải đưa ra quyết định nhị phân cấp ảnh (Anomaly Detection - AD) mà còn phải khoanh vùng chính xác điểm ảnh bị khuyết tật (Anomaly Localization - AL) với độ phân giải cao.
 3. **Ràng buộc tài nguyên biên (Edge Constraints):** Các thiết bị camera công nghiệp thông minh đòi hỏi mô hình phải có độ trễ suy luận thấp, dung lượng bộ nhớ nhỏ gọn và không tiêu tốn quá nhiều tài nguyên tính toán.
 
-### 1.2. Động lực Nghiên cứu & Mô hình Chưng cất Tri thức (Knowledge Distillation)
+### 1.2. Phát biểu Bài toán Toán học (Formal Problem Formulation)
+Để chuẩn hóa phạm vi nghiên cứu và làm cơ sở cho việc thiết kế mô hình cũng như đánh giá thực nghiệm, bài toán **Phát hiện và Định vị Bất thường Công nghiệp Không giám sát dựa trên Chưng cất Tri thức Nhẹ** được phát biểu hình thức như sau:
+
+#### 1.2.1. Không gian Dữ liệu & Thiết lập Học Một Lớp (One-Class Setting)
+Xét một danh mục sản phẩm công nghiệp $c \in \mathcal{C}$ (với $|\mathcal{C}| = 15$ trên benchmark MVTec AD). Mỗi ảnh đầu vào sau tiền xử lý thuộc không gian tensor $\mathcal{X} = \mathbb{R}^{3 \times H \times W}$ với độ phân giải cố định $H = W = 256$.
+
+- **Tập huấn luyện và tập xác thực (chỉ gồm mẫu bình thường, $y = 0$):**
+  $$\mathcal{D}_{\text{train}} = \big\{ I_m \in \mathcal{X} \;\big|\; I_m \sim p_{\text{norm}},\; y_m = 0 \big\}_{m=1}^{N_{\text{train}}}, \qquad \mathcal{D}_{\text{val}} = \big\{ I_m \in \mathcal{X} \;\big|\; I_m \sim p_{\text{norm}},\; y_m = 0 \big\}_{m=1}^{N_{\text{val}}}$$
+  trong đó $p_{\text{norm}}$ là phân phối chưa biết của các sản phẩm đạt chuẩn. Tập `train/good` được tách tất định theo tỷ lệ $80\% / 20\%$ thành $\mathcal{D}_{\text{train}}$ và $\mathcal{D}_{\text{val}}$; **không** có bất kỳ ảnh khuyết tật hay nhãn lỗi nào xuất hiện trong giai đoạn huấn luyện và hiệu chuẩn.
+- **Tập kiểm thử (gồm cả mẫu bình thường và mẫu bất thường):**
+  $$\mathcal{D}_{\text{test}} = \big\{ (I_a, y_a, Y_a) \big\}_{a=1}^{N_{\text{test}}}$$
+  với $I_a \in \mathcal{X}$ là ảnh kiểm thử, $y_a \in \{0, 1\}$ là nhãn thực tế cấp ảnh ($0$: bình thường, $1$: bất thường), và $Y_a \in \{0, 1\}^{H \times W}$ là mặt nạ nhãn thực tế cấp điểm ảnh thỏa mãn $Y_a(i, j) = 1$ nếu pixel $(i, j)$ thuộc vùng khuyết tật và $Y_a(i, j) = 0$ trong trường hợp ngược lại (với mọi ảnh bình thường $y_a = 0$, ta có $Y_a \equiv \mathbf{0}$).
+
+#### 1.2.2. Đặc tả Đầu vào – Đầu ra (Input–Output Specification)
+- **Đầu vào (Input):**
+  - *Pha huấn luyện & hiệu chuẩn:* Bộ dữ liệu bình thường $(\mathcal{D}_{\text{train}}, \mathcal{D}_{\text{val}})$ và một mạng Giáo viên tiền huấn luyện $T(\cdot; \theta_T)$ với tập tham số đóng băng $\theta_T$, ánh xạ mỗi ảnh sang tập $K = 3$ bản đồ đặc trưng đa tỷ lệ $\{F_t^k(I) \in \mathbb{R}^{C_k \times h_k \times w_k}\}_{k=1}^K$.
+  - *Pha suy luận (Inference):* Một ảnh kiểm thử đơn lẻ $I_a \in \mathbb{R}^{3 \times H \times W}$ chưa biết nhãn $(y_a, Y_a)$.
+- **Đầu ra (Output):** Mô hình chưng cất hai học sinh $\mathcal{M}_{\Theta}$ với tập tham số học được $\Theta = \{\theta_e, \theta_{\text{DFE}}, \theta_d\}$ (tương ứng cho $S_e$, khối nút cổ chai $\text{DFE}$ và $S_d$) xây dựng ánh xạ:
+  $$\mathcal{M}_{\Theta} : \mathbb{R}^{3 \times H \times W} \longrightarrow \mathbb{R}_{\ge 0} \times \mathbb{R}_{\ge 0}^{H \times W}, \qquad I_a \longmapsto \big(s(I_a),\; \widetilde{M}(I_a)\big)$$
+  trả về đồng thời hai đại lượng:
+  1. **Điểm số bất thường cấp ảnh (Image-level Anomaly Score — *AD*):** $s(I_a) \in \mathbb{R}_{\ge 0}$, cho phép phân loại nhị phân tại ngưỡng quyết định $\tau \in \mathbb{R}_{\ge 0}$ theo quy tắc $\hat{y}_a = \mathbb{I}\big[s(I_a) \ge \tau\big] \in \{0, 1\}$.
+  2. **Bản đồ bất thường cấp điểm ảnh (Pixel-level Anomaly Map — *AL*):** $\widetilde{M}(I_a) \in \mathbb{R}_{\ge 0}^{H \times W}$, trong đó $\widetilde{M}(I_a)_{ij}$ đo lường mức độ sai biệt bất thường tại tọa độ $(i, j) \in \{1, \dots, H\} \times \{1, \dots, W\}$, sinh ra mặt nạ phân vùng khuyết tật $\widehat{Y}_a(i, j) = \mathbb{I}\big[\widetilde{M}(I_a)_{ij} \ge \tau_{\text{pix}}\big]$.
+
+#### 1.2.3. Bài toán Tối ưu hóa & Ràng buộc Hiệu năng (Optimization Objective & Constraints)
+1. **Mục tiêu chưng cất đặc trưng trên phân phối bình thường:**
+   Tìm bộ tham số tối ưu $\Theta^* = \{\theta_e^*, \theta_{\text{DFE}}^*, \theta_d^*\}$ cực tiểu hóa kỳ vọng sai biệt đặc trưng đa tỷ lệ giữa mạng Giáo viên đóng băng $T$ và hệ hai học sinh $(S_e, S_d)$ trên $\mathcal{D}_{\text{train}}$:
+   $$\Theta^* = \arg\min_{\Theta} \; \frac{1}{|\mathcal{D}_{\text{train}}|} \sum_{I_m \in \mathcal{D}_{\text{train}}} \mathcal{L}_{\text{KD}}\!\left(\{F_t^k(I_m)\}_{k=1}^K,\; \{F_e^k(I_m)\}_{k=1}^K,\; \{F_d^k(I_m)\}_{k=1}^K\right)$$
+   Dựa trên *giả thuyết phân tách ngoài phân phối (Out-of-Distribution Discrepancy Hypothesis)*, vì $\Theta^*$ chỉ khớp biểu diễn của $T$ trên $p_{\text{norm}}$, sai biệt tái tạo tại vùng khuyết tật ở pha kiểm thử sẽ tăng vọt so với vùng nền bình thường:
+   $$\mathbb{E}\big[\widetilde{M}(I_a)_{ij} \;\big|\; Y_a(i, j) = 1\big] \gg \mathbb{E}\big[\widetilde{M}(I_a)_{ij} \;\big|\; Y_a(i, j) = 0\big]$$
+
+2. **Ràng buộc thực nghiệm & Tài nguyên tính toán (Protocol & Edge Constraints):**
+   - **Ràng buộc chống rò rỉ dữ liệu (*Zero Test-Set Leakage*):** Việc chọn mô hình tốt nhất $\Theta^*$ và ước lượng mọi tham số thống kê hiệu chuẩn $(\mu_s^k, \sigma_s^k)$ chỉ được phép thực hiện trên $\mathcal{D}_{\text{val}}$; tập $\mathcal{D}_{\text{test}}$ hoàn toàn bất khả xâm phạm cho đến bước đánh giá cuối cùng.
+   - **Mục tiêu chất lượng:** Tối đa hóa đồng thời nhóm thước đo cấp ảnh ($\text{AUROC}_{\text{img}}, \text{AP}_{\text{img}}$) và cấp điểm ảnh ($\text{AUROC}_{\text{pix}}, \text{AP}_{\text{pix}}, \text{AUPRO}@0.30, \text{AUPRO}@0.05$) trên $\mathcal{D}_{\text{test}}$.
+   - **Ràng buộc mô hình nhẹ so với Baseline `B0-Clean` ($\#\text{Params}_{B_0} = 12.549\text{M}$, $\text{FLOPs}_{B_0} = 13.787\text{G}$, $\text{MACs}_{B_0} = 6.893\text{G}$):**
+     - *Method A (`FC-DSKD`):* Tối đa hóa độ chính xác phát hiện và định vị với ràng buộc bất biến tham số ($\Delta\,\#\text{Params} = 0$).
+     - *Method B (`Lite-DSKD`):* Bài toán tối ưu đa mục tiêu (Pareto-optimal) nhằm cực tiểu hóa đồng thời $(\#\text{Params}, \text{FLOPs})$ thông qua hệ số nén kênh $\alpha \in \{0.75, 0.50\}$ và tái cấu trúc khối DFE trong khi bảo toàn hiệu năng phát hiện/định vị.
+
+| Thành phần | Ký hiệu / Miền giá trị | Mô tả hình thức |
+| :--- | :--- | :--- |
+| **Input (Huấn luyện)** | $\mathcal{D}_{\text{train}}, \mathcal{D}_{\text{val}} \subset \mathbb{R}^{3 \times 256 \times 256}$ ($y=0$); $T(\cdot;\theta_T)$ | Ảnh sản phẩm bình thường (chia 80/20) và mạng Teacher đóng băng tiền huấn luyện ImageNet-1K |
+| **Input (Suy luận)** | $I_a \in \mathbb{R}^{3 \times 256 \times 256}$ | Ảnh kiểm thử đơn lẻ chưa biết nhãn $(y_a, Y_a)$ |
+| **Output (AD)** | $s(I_a) \in \mathbb{R}_{\ge 0}$ ($\hat{y}_a \in \{0, 1\}$) | Điểm số bất thường cấp ảnh phục vụ phát hiện sản phẩm lỗi |
+| **Output (AL)** | $\widetilde{M}(I_a) \in \mathbb{R}_{\ge 0}^{256 \times 256}$ ($\widehat{Y}_a \in \{0, 1\}^{256 \times 256}$) | Bản đồ bất thường cấp điểm ảnh phục vụ khoanh vùng khuyết tật |
+| **Hàm mục tiêu** | $\min_{\Theta} \mathbb{E}_{I_m \sim \mathcal{D}_{\text{train}}}[\mathcal{L}_{\text{KD}}(T, S_e, S_d)]$ | Chưng cất đặc trưng đa tỷ lệ ($K=3$) không giám sát từ $T$ sang $(S_e, \text{DFE}, S_d)$ |
+| **Ràng buộc** | Zero Test Leakage; $\Delta\,\#\text{Params} = 0$ (A) / Pareto-Lite (B) | Chọn checkpoint & hiệu chuẩn chỉ trên $\mathcal{D}_{\text{val}}$; kiểm soát $\#\text{Params}$ & $\text{FLOPs}$ |
+
+### 1.3. Động lực Nghiên cứu & Mô hình Chưng cất Tri thức (Knowledge Distillation)
 Mô hình Chưng cất Tri thức Giáo viên - Học sinh (Teacher-Student KD) là một trong những hướng tiếp cận hàng đầu hiện nay. Mạng Giáo viên ($T$) được tiền huấn luyện trên ImageNet để trích xuất không gian đặc trưng biểu diễn phong phú của vật thể. Trong quá trình huấn luyện, mạng Học sinh ($S$) chỉ được học tái tạo lại đặc trưng của Giáo viên trên các ảnh bình thường không lỗi. Khi xuất hiện khuyết tật bất thường ở pha kiểm thử, mạng Học sinh không thể mô phỏng đúng đặc trưng của ảnh lỗi, từ đó khoảng cách sai biệt giữa Giáo viên và Học sinh sẽ làm nổi bật vị trí khuyết tật.
 
 Bài báo gần đây của Yao & Gao (arXiv:2402.00448v1, 2024) đề xuất kiến trúc **Dual-Student Knowledge Distillation (DSKD)** gồm hai mạng học sinh phối hợp: **Student Encoder ($S_e$)** và **Student Decoder ($S_d$)** kết nối qua khối nút cổ chai **Deep Feature Embedding (DFE)**, nhằm khắc phục hiện tượng suy giảm đặc trưng đa tỷ lệ.
 
-### 1.3. Mục tiêu Đồ án & Đóng góp Nghiên cứu
+### 1.4. Mục tiêu Đồ án & Đóng góp Nghiên cứu
 Đồ án này tập trung vào 2 mục tiêu lớn:
 1. **Tái hiện nghiêm ngặt và đánh giá toàn diện mô hình Baseline DSKD (`B0-Clean`):** Xây dựng quy trình thực nghiệm độc lập trên toàn bộ 15 danh mục của tập dữ liệu chuẩn MVTec AD, tuân thủ nguyên tắc không rò rỉ dữ liệu kiểm thử (Zero Test-Set Leakage).
 2. **Phát triển và đánh giá hai phương pháp cải tiến bổ trợ:**
@@ -43,7 +89,7 @@ Tập dữ liệu **MVTec Anomaly Detection (MVTec AD)** gồm hơn 5.000 ảnh 
 Nhiều nghiên cứu trước đây mắc lỗi chọn checkpoint bằng cách đo trực tiếp trên tập kiểm thử (Test-set Oracle Selection). Để đảm bảo tính trung thực học thuật, đồ án thiết lập quy tắc nghiêm ngặt:
 1. **Chia tách tất định 80/20 trên tập dữ liệu bình thường:** Tập ảnh `train/good` được tách thành 80% dùng để cập nhật trọng số (`split="train"`) và 20% dùng để theo dõi sự hội tụ của hàm mất mát (`split="val"`, gọi là tập `val/good`), sử dụng cố định `random.seed(42)`.
 2. **Lựa chọn Checkpoint không rò rỉ (Unbiased Best Checkpoint):** Trọng số mô hình tốt nhất (`best_checkpoint.pth`) được lựa chọn duy nhất dựa trên thời điểm đạt tổng hàm mất mát cực tiểu trên tập `val/good`, tuyệt đối không tiếp xúc với tập `test`.
-3. **Tiền xử lý ảnh:** Ảnh đầu vào được điều chỉnh kích thước về $256 \times 256$ pixel và chuẩn hóa Z-score theo thống kê chuẩn của ImageNet (`mean=[0.485, 0.456, 0.406]`, `std=[0.229, 0.224, 0.225]`) nhằm tương thích tuyệt đối với các lớp BatchNorm đóng băng của mạng Teacher `ResNet18`.
+3. **Tiền xử lý ảnh & Mặt nạ nhãn thực tế:** Ảnh đầu vào được điều chỉnh kích thước về $256 \times 256$ pixel và chuẩn hóa Z-score theo thống kê chuẩn của ImageNet (`mean=[0.485, 0.456, 0.406]`, `std=[0.229, 0.224, 0.225]`) nhằm tương thích tuyệt đối với các lớp BatchNorm đóng băng của mạng Teacher `ResNet18`. Mặt nạ khuyết tật nhị phân (`ground_truth`) được thay đổi kích thước về $256 \times 256$ bằng phép nội suy láng giềng gần nhất (**`InterpolationMode.NEAREST`** trong `src/anomaly_detection/data/mvtec.py`, thống nhất cho cả 2 thành viên kể từ đợt kiểm toán 24/11/2026) để bảo toàn biên nhị phân sắc nét của các vết nứt siêu mảnh.
 
 ### 2.3. Cơ sở Phương pháp luận: Tại sao Tái hiện Baseline (B0-Clean) Thay vì Chỉ Trích dẫn Bài báo?
 Đồ án bắt buộc phải tự tái hiện mô hình Baseline `B0-Clean` trên toàn bộ 15 danh mục dựa trên 5 nguyên tắc khoa học:
@@ -68,9 +114,9 @@ Mô hình DSKD bao gồm 4 thành phần liên kết:
 ### 3.2. Hàm Mất Mát Chưng Cất Đa Tỷ Lệ
 Đặc trưng tại mỗi vị trí không gian $(i, j)$ của tầng $k \in \{1, 2, 3\}$ được chuẩn hóa $L_2$ đơn vị:
 $$\hat{F}_{ij}^k = \frac{F_{ij}^k}{\|F_{ij}^k\|_2 + \epsilon}$$
-Hàm mất mát chưng cất giữa Giáo viên và Học sinh kết hợp khoảng cách Euclidean và độ tương đồng Cosine:
-$$\ell(T, S) = \sum_{k=1}^3 \left( \lambda \cdot \frac{1}{2} \|\hat{F}_t^k - \hat{F}_s^k\|_2^2 + \left(1 - \frac{\langle \hat{F}_t^k, \hat{F}_s^k \rangle}{\|\hat{F}_t^k\|_2 \|\hat{F}_s^k\|_2}\right) \right)$$
-với $\lambda = 0.1$ theo chuẩn bài báo gốc. Hai bộ tối ưu hóa độc lập Adam cập nhật riêng cho $S_e$ (giảm $\ell_e$) và hệ thống DFE + $S_d$ (giảm $\ell_d$).
+Hàm mất mát chưng cất giữa Giáo viên và Học sinh kết hợp khoảng cách Euclidean và độ tương đồng Cosine lấy trung bình trên $K=3$ tầng và toàn bộ tọa độ không gian $(h_k, w_k)$:
+$$\ell(T, S) = \frac{1}{K}\sum_{k=1}^K \frac{1}{h_k w_k}\sum_{i=1}^{h_k}\sum_{j=1}^{w_k} \left( \lambda \cdot \frac{1}{2} \|\hat{F}_{t,ij}^k - \hat{F}_{s,ij}^k\|_2^2 + \left(1 - \frac{\langle \hat{F}_{t,ij}^k, \hat{F}_{s,ij}^k \rangle}{\|\hat{F}_{t,ij}^k\|_2 \|\hat{F}_{s,ij}^k\|_2}\right) \right)$$
+với $\lambda = 0.1$ theo chuẩn bài báo gốc. Hai bộ tối ưu hóa độc lập Adam cập nhật riêng cho $S_e$ (giảm $\ell_e$) và hệ thống DFE + $S_d$ (giảm $\ell_d$). *(Lưu ý toán học: dưới chuẩn hóa Unit-$\ell_2$, ta có $\frac{1}{2}\|\hat{F}_t - \hat{F}_s\|_2^2 \equiv 1 - \langle \hat{F}_t, \hat{F}_s \rangle$, nên tổ hợp gốc rút gọn về $(1+\lambda)(1-\cos\theta)$.)*
 
 ### 3.3. Các Thước Đo Đánh Giá Chuẩn (Evaluation Metrics)
 1. **Image-level AUROC & Average Precision (AP):** Đo diện tích dưới đường cong ROC và độ chính xác trung bình cho khả năng phân loại nhị phân cấp ảnh.
@@ -84,8 +130,8 @@ với $\lambda = 0.1$ theo chuẩn bài báo gốc. Hai bộ tối ưu hóa đ�
 ### 4.1. Mô hình Baseline B0-Clean
 Triển khai nguyên bản theo đặc tả bài báo DSKD:
 - Backbone: `ResNet18` (3 stages).
-- Tổng số tham số: **12.549M**, trong đó tham số huấn luyện: **9.766M**.
-- FLOPs suy luận: **13.485G FLOPs** (`6.742G MACs`).
+- Tổng số tham số: **12.549M** (`12,548,608`), trong đó tham số huấn luyện: **9.766M** (`9,765,824`; `S_e`: 2.783M, `DFE`: 3.657M với `branch1` 64→256→256, `S_d`: 3.326M).
+- FLOPs suy luận (đo trực tiếp bằng PyTorch `FlopCounterMode` ở `1×3×256×256`): **13.787G FLOPs** (`6.893G MACs`).
 - Siêu tham số: Adam, $\text{lr}=0.001$, $\beta=(0.5, 0.999)$, batch size = 16, epochs = 200.
 
 ### 4.2. Phương Pháp Cải Tiến A: `FC-DSKD` (Sinh viên 1)
@@ -161,11 +207,11 @@ flowchart TD
    - Tích lũy đa tỷ lệ, lọc mượt Gaussian ($\sigma = 4.0$) và chấm điểm cấp ảnh theo bách phân vị đuôi Top-$0.1\%$ diện tích (65 pixels đối với ảnh $256\times 256$):
      $$score_{\text{FC}}(I^a) = \frac{1}{|\Omega_{\rho_{\text{tail}}}|} \sum_{(i,j) \in \Omega_{\rho_{\text{tail}}}} \widetilde{M}_{\text{FC}}(I^a)_{ij}, \quad \rho_{\text{tail}} = 0.001$$
 
-#### 4.2.4. Minh Chứng Trực Quan Phương Pháp (Visual Evidence)
+#### 4.2.4. Minh Chứng Trực Quan Phương Pháp (Visual Evidence — Chỉ Dùng Dữ Liệu Thực Nghiệm)
 Toàn bộ mã nguồn Method A đi kèm hệ thống trực quan hóa chuyên dụng (`src/anomaly_detection/visualization/`):
-- **Quá trình hội tụ huấn luyện:** Biểu đồ [training_convergence_comparison.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/figures/training_convergence_comparison.png) và [method_a_training_dynamics.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/figures/method_a_training_dynamics.png) chứng minh tốc độ hội tụ và sự giảm thiểu sai số của hàm loss tiêu cự so với baseline.
-- **Phân phối trọng số tiêu cự:** Biểu đồ [focal_weights_distribution.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/figures/focal_weights_distribution.png) minh chứng sự điều biến gradient tập trung vào vùng khó thay vì nền phẳng.
-- **Triệt tiêu quầng dương tính giả & Lấp đầy vùng lõi:** Hình ảnh [qualitative_defect_comparison.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/figures/qualitative_defect_comparison.png) và [multiscale_component_decomposition.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/figures/multiscale_component_decomposition.png) minh chứng sự vượt trội về độ sắc nét biên và độ đậm đặc của vùng phát hiện khuyết tật.
+- **Đường cong huấn luyện & phân bố trọng số tiêu cự thực tế trên MVTec AD:** Đã xuất đầy đủ 30 biểu đồ thực tế cho toàn bộ 15 danh mục tại `checkpoints/method_a_fc_dskd_cfg7/<category>/training_curves.png` và `focal_weights_distribution.png` (ví dụ: [carpet/training_curves.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/checkpoints/method_a_fc_dskd_cfg7/carpet/training_curves.png), [carpet/focal_weights_distribution.png](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/checkpoints/method_a_fc_dskd_cfg7/carpet/focal_weights_distribution.png)).
+- **Bản đồ nhiệt định vị khuyết tật thực tế (`B0-Clean` vs `FC-DSKD` & Phân rã $M_{t-e}, M_{t-d}, M_{\text{fuse}}$):** Được sinh trực tiếp từ ảnh kiểm thử MVTec AD thật bằng kịch bản [scripts/generate_real_comparison_figures.py](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/scripts/generate_real_comparison_figures.py) trong đợt chạy sạch Mức 3 trên Kaggle GPU.
+*(Lưu ý kiểm toán: 5 tệp hình cũ trong `docs/figures/` vốn được tạo từ script mô phỏng khái niệm `generate_method_a_visual_demo.py` trên dữ liệu tổng hợp — không được sử dụng làm bằng chứng thực nghiệm trong báo cáo chính thức.)*
 
 ### 4.3. Phương Pháp Cải Tiến B: `Lite-DSKD` (Sinh viên 2)
 `[CHƯA CÓ DỮ LIỆU - PHẦN NỘI DUNG ĐẢM NHIỆM BỞI SINH VIÊN 2]`
@@ -233,39 +279,43 @@ Dưới đây là bảng số liệu thực nghiệm đầy đủ của mô hìn
 > [!NOTE]
 > Toàn bộ số liệu thực nghiệm chính thức (Stage 1 Core-5 Ablation + Stage 2 Full-15 Benchmark) đã hoàn tất chạy trên môi trường Kaggle GPU Tesla T4 x2 (`trannthanhh/method-a-cs331`) và được cập nhật đầy đủ bên dưới.
 
-#### 5.4.1. Giả Thuyết Nghiên Cứu (Falsifiable Hypotheses)
+#### 5.4.1. Giả Thuyết Nghiên Cứu (Falsifiable Hypotheses) & Trạng Thái Kiểm Chứng
 Dựa trên phân tích điểm nghẽn tại Mục 4.2.1, Method A đặt ra 3 giả thuyết có thể bác bỏ:
+- **H-A1 (Focal & Contextual Training — Mô-đun A1):** Kết hợp ngữ cảnh $3\times 3$ và trọng số tiêu cự cải thiện biểu diễn vùng kết cấu phức tạp và tâm lỗi lớn. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-1`, `Cfg-2`.)*
+- **H-A2 (Asymmetric Cross-Student Consistency — Mô-đun A2):** Ràng buộc $\ell_{e-d}^{\text{asym}}$ giúp ổn định $S_d$ mà không làm nhòe biên $S_e$. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-3`, `Cfg-4`.)*
+- **H-A3 (Val-Calibrated Synergistic Fusion & Top-$0.1\%$ — Mô-đun A3):** Chuẩn hóa Z-score trên `val/good` kết hợp hợp nhất $M_{t-e}^k \oplus M_{t-d}^k$ cải thiện đồng thời Image AUROC và định vị. *(Trạng thái: cần xác nhận tách biệt bằng Ablation `Cfg-5`, `Cfg-6`; đồng thời cần phân tích sự sụt giảm `PRO@0.05` trên một số danh mục Object.)*
 
-- **H-A1 (Focal Training):** Hàm mất mát Spatial-Focal tăng PRO@0.30 trung bình của nhóm Texture lên **+8.43%** so với B0-Clean (`81.78%` $\rightarrow$ **`90.21%`**), vượt xa ngưỡng mục tiêu $\ge +5\%$, đặc biệt trên `wood` (**+23.60%**, `62.91%` $\rightarrow$ `86.51%`) và `leather` (**+8.97%**, `82.22%` $\rightarrow$ `91.19%`).
-- **H-A2 (Cross-Student Consistency):** Ràng buộc $\ell_{e-d}^{\text{asym}}$ giảm false-positive rate ở vùng biên vật thể, giúp Image AUROC tăng **+9.54%** trên `transistor` và **+1.38%** trên `cable` (vượt ngưỡng $\ge +1\%$).
-- **H-A3 (Synergistic Fusion):** Hợp nhất cộng hưởng 3 bản đồ sai biệt cải thiện Pixel AUROC trung bình **+1.22%** (`95.75%` $\rightarrow$ **`96.97%`**, vượt ngưỡng $\ge +0.5\%$) và Image AUROC trung bình **+3.91%** (`93.44%` $\rightarrow$ **`97.35%`**).
+> [!WARNING]
+> **Ghi chú Minh bạch Kiểm toán (24/11/2026):** Bảng 5.4.2 dưới đây phản ánh đợt chạy Full-15 đầu tiên (`seed=42`, trước khi vá lỗi chọn checkpoint non-val và đổi mask resize sang `NEAREST`). Cột `B0` lấy theo `results/baseline_b0/summary_metrics.csv` (lưu ý riêng `carpet` có tệp JSON cục bộ đạt `94.58% Img / 97.58% Pix / 90.98% PRO@30 / 55.56% PRO@05`). Toàn bộ số liệu sẽ được cập nhật bằng đợt tái thực nghiệm sạch Mức 3 đang chạy trên Kaggle GPU.
 
-#### 5.4.2. Bảng Kết Quả So Sánh Full-15 Categories (Đã Xác Thực Thực Nghiệm)
-| Danh mục | Nhóm | B0 Img AUROC | FC Img AUROC | Δ Img | B0 Pix AUROC | FC Pix AUROC | Δ Pix | B0 PRO@0.30 | FC PRO@0.30 | Δ PRO |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Carpet** | Texture | 88.64 | **94.70** | **+6.06** | 96.99 | **98.67** | **+1.68** | 88.61 | **94.32** | **+5.71** |
-| **Grid** | Texture | 99.75 | **99.58** | -0.17 | 99.28 | **98.79** | -0.49 | 97.47 | **95.93** | -1.54 |
-| **Leather** | Texture | 78.53 | **100.00** | **+21.47** | 95.01 | **97.54** | **+2.53** | 82.22 | **91.19** | **+8.97** |
-| **Tile** | Texture | 89.11 | **97.33** | **+8.22** | 93.51 | **95.60** | **+2.09** | 77.69 | **83.09** | **+5.40** |
-| **Wood** | Texture | 99.56 | **99.21** | -0.35 | 83.23 | **93.16** | **+9.93** | 62.91 | **86.51** | **+23.60** |
-| **Bottle** | Object | 100.00 | **98.17** | -1.83 | 98.73 | **97.28** | -1.45 | 96.25 | **88.51** | -7.74 |
-| **Cable** | Object | 97.83 | **99.21** | **+1.38** | 96.07 | **97.56** | **+1.49** | 91.17 | **93.02** | **+1.85** |
-| **Capsule** | Object | 89.75 | **97.41** | **+7.66** | 98.49 | **98.64** | **+0.15** | 94.04 | **93.82** | -0.22 |
-| **Hazelnut** | Object | 95.54 | **98.46** | **+2.92** | 98.52 | **98.68** | **+0.16** | 91.81 | **92.66** | **+0.85** |
-| **Metal Nut** | Object | 99.07 | **99.85** | **+0.78** | 96.57 | **96.86** | **+0.29** | 93.25 | **92.41** | -0.84 |
-| **Pill** | Object | 95.94 | **97.52** | **+1.58** | 97.45 | **98.16** | **+0.71** | 94.82 | **95.72** | **+0.90** |
-| **Screw** | Object | 88.56 | **95.61** | **+7.05** | 99.12 | **99.22** | **+0.10** | 95.19 | **95.13** | -0.06 |
-| **Toothbrush** | Object | 93.89 | **88.89** | -5.00 | 99.06 | **98.82** | -0.24 | 92.40 | **91.19** | -1.21 |
-| **Transistor** | Object | 86.92 | **96.46** | **+9.54** | 85.47 | **87.16** | **+1.69** | 75.00 | **77.27** | **+2.27** |
-| **Zipper** | Object | 98.58 | **97.85** | -0.73 | 98.78 | **98.46** | -0.32 | 96.36 | **95.02** | -1.34 |
-| **Texture Mean** | **5/5** | **91.12%** | **98.16%** | **+7.05%** | **93.60%** | **96.75%** | **+3.15%** | **81.78%** | **90.21%** | **+8.43%** |
-| **Object Mean** | **10/10** | **94.61%** | **96.94%** | **+2.33%** | **96.83%** | **97.08%** | **+0.26%** | **92.03%** | **91.47%** | -0.55% |
-| **Overall Mean** | **15/15** | **93.44%** | **97.35%** | **+3.91%** | **95.75%** | **96.97%** | **+1.22%** | **88.61%** | **91.05%** | **+2.44%** |
+#### 5.4.2. Bảng Kết Quả So Sánh Full-15 Categories (Đầy Đủ 6 Thước Đo — Đợt Chạy Đầu Tiên)
+| Danh mục | Nhóm | B0 Img | FC Img | Δ Img | B0 Pix | FC Pix | Δ Pix | B0 PRO@30 | FC PRO@30 | Δ PRO@30 | B0 PRO@05 | FC PRO@05 | Δ PRO@05 | FC ImgAP | FC PixAP |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Carpet**\* | Texture | 88.64 | **94.70** | **+6.06** | 96.99 | **98.67** | **+1.68** | 88.61 | **94.32** | **+5.71** | 49.29 | **74.74** | **+25.45** | 98.42 | 54.73 |
+| **Grid** | Texture | **99.75** | 99.58 | -0.17 | **99.28** | 98.79 | -0.49 | **97.47** | 95.93 | -1.54 | **85.63** | 76.79 | -8.84 | 99.86 | 35.21 |
+| **Leather** | Texture | 78.53 | **100.00** | **+21.47** | 95.01 | **97.54** | **+2.53** | 82.22 | **91.19** | **+8.97** | 59.17 | **66.13** | **+6.96** | 100.00 | 33.53 |
+| **Tile** | Texture | 89.11 | **97.33** | **+8.22** | 93.51 | **95.60** | **+2.09** | 77.69 | **83.09** | **+5.40** | 25.62 | **43.03** | **+17.41** | 99.02 | 55.15 |
+| **Wood** | Texture | **99.56** | 99.21 | -0.35 | 83.23 | **93.16** | **+9.93** | 62.91 | **86.51** | **+23.60** | 45.76 | **48.45** | **+2.69** | 99.75 | 38.01 |
+| **Bottle** | Object | **100.00** | 98.17 | -1.83 | **98.73** | 97.28 | -1.45 | **96.25** | 88.51 | **-7.74** | **79.20** | 53.71 | **-25.49** | 99.48 | 61.24 |
+| **Cable** | Object | 97.83 | **99.21** | **+1.38** | 96.07 | **97.56** | **+1.49** | 91.17 | **93.02** | **+1.85** | 68.96 | **70.27** | **+1.31** | 99.52 | 60.17 |
+| **Capsule** | Object | 89.75 | **97.41** | **+7.66** | 98.49 | **98.64** | **+0.15** | **94.04** | 93.82 | -0.22 | **70.43** | 69.51 | -0.92 | 99.46 | 40.15 |
+| **Hazelnut** | Object | 95.54 | **98.46** | **+2.92** | 98.52 | **98.68** | **+0.16** | 91.81 | **92.66** | **+0.85** | 72.27 | **73.70** | **+1.43** | 99.08 | 53.58 |
+| **Metal Nut** | Object | 99.07 | **99.85** | **+0.78** | 96.57 | **96.86** | **+0.29** | **93.25** | 92.41 | -0.84 | **70.67** | 64.60 | -6.07 | 99.97 | 75.27 |
+| **Pill** | Object | 95.94 | **97.52** | **+1.58** | 97.45 | **98.16** | **+0.71** | 94.82 | **95.72** | **+0.90** | 81.29 | **83.56** | **+2.27** | 99.57 | 77.23 |
+| **Screw** | Object | 88.56 | **95.61** | **+7.05** | 99.12 | **99.22** | **+0.10** | **95.19** | 95.13 | -0.06 | **79.88** | 79.44 | -0.44 | 98.50 | 35.17 |
+| **Toothbrush** | Object | **93.89** | 88.89 | **-5.00** | **99.06** | 98.82 | -0.24 | **92.40** | 91.19 | -1.21 | **61.63** | 53.30 | **-8.33** | 94.78 | 47.56 |
+| **Transistor** | Object | 86.92 | **96.46** | **+9.54** | 85.47 | **87.16** | **+1.69** | 75.00 | **77.27** | **+2.27** | 59.82 | **61.94** | **+2.12** | 96.91 | 54.71 |
+| **Zipper** | Object | **98.58** | 97.85 | -0.73 | **98.78** | 98.46 | -0.32 | **96.36** | 95.02 | -1.34 | **80.48** | 74.18 | -6.30 | 99.37 | 49.58 |
+| **Texture Mean** | **5/5** | 91.12% | **98.16%** | **+7.05%** | 93.60% | **96.75%** | **+3.15%** | 81.78% | **90.21%** | **+8.43%** | 53.09% | **61.83%** | **+8.73%** | 99.41% | 43.33% |
+| **Object Mean** | **10/10** | 94.61% | **96.94%** | **+2.33%** | 96.83% | **97.08%** | +0.26% | **92.03%** | 91.47% | -0.55% | **72.46%** | 68.42% | **-4.04%** | 98.66% | 55.47% |
+| **Overall Mean** | **15/15** | 93.44% | **97.35%** | **+3.91%** | 95.75% | **96.97%** | **+1.22%** | 88.61% | **91.05%** | **+2.44%** | 66.01% | **66.22%** | +0.21% | 98.91% | 51.42% |
+
+- **Phân tích trung thực điểm yếu trên nhóm Object:** Dù `FC-DSKD` bứt phá rất mạnh trên nhóm Texture (`+8.43% PRO@30`, `+8.73% PRO@05`) và nâng Image AUROC trên 7/10 vật thể, chỉ số định vị khắt khe `PRO@0.05` giảm `-4.04%` ở nhóm Object — chủ yếu do `bottle` (`-25.49% PRO@05`) và `toothbrush` (`-5.00% Img`, `-8.33% PRO@05`). Nguyên nhân kỹ thuật: (1) `NormalCalibrator` tính một cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho cả nền đồng nhất lẫn vật thể căn chỉnh, và (2) `toothbrush` chỉ có 12 ảnh `val/good` để ước lượng thống kê hiệu chuẩn.
 
 ### 5.5. Nghiên Cứu Cắt Bỏ Thành Phần (Ablation Studies — Method A)
 
 > [!NOTE]
-> Số liệu thực nghiệm sẽ được điền sau khi hoàn tất Stage 1 Core-5 trên Kaggle GPU. Phần dưới đây trình bày thiết kế giao thức ablation đã được phê duyệt và chốt trước khi thực nghiệm (Pre-registered Protocol) nhằm tránh "cherry-picking" sau khi có kết quả.
+> Kiểm toán ngày `24/11/2026` phát hiện lượt chạy `Cfg-0` trước đó (`89.71%` Img AUROC Core-5) bị **lệch cấu hình đánh giá** (`evaluate_fc_dskd.py` chạy với `omega_ctx=0.5` + Module A3 trên checkpoint `Cfg-0` được huấn luyện/hiệu chuẩn ở `omega_ctx=0.0`), nên số liệu `Cfg-0` cũ không hợp lệ làm mốc đối chứng Gate. Lỗi đã được sửa triệt để trong `scripts/evaluate_fc_dskd.py` và `scripts/run_all_fc_dskd.py`; trọn bộ 8 cấu hình `Cfg-0..Cfg-7` + 3 seeds (`42, 123, 777`) đang được chạy sạch trên Kaggle GPU để điền chính thức vào Bảng 5.5.4.
 
 #### 5.5.1. Giao Thức Ablation Đã Đăng Ký Trước (Pre-registered Ablation Protocol)
 **Phạm vi:** 5 danh mục Core-5 (`carpet`, `tile`, `bottle`, `screw`, `toothbrush`), gồm 2 Texture khó và 3 Object đa dạng. Mỗi cấu hình được huấn luyện độc lập từ đầu (3 lần seed khác nhau: 42, 123, 777) để đảm bảo tính ổn định thống kê.
@@ -290,47 +340,37 @@ Một cấu hình vượt Gate và được phép chuyển sang Stage 2 (Full-15
 2. **Δ Pixel AUROC (Overall, Core-5) ≥ 0.0%** so với Cfg-0 (không làm hại chỉ số pixel).
 3. **Δ Image AUROC (Overall, Core-5) ≥ -0.5%** so với Cfg-0 (giảm sút ảnh chấp nhận được nếu định vị tốt hơn).
 
-#### 5.5.4. Bảng Kết Quả Ablation Core-5 Thực Nghiệm (Đã Xác Thực Trên Kaggle T4x2)
-| Cfg | Image AUROC (Core-5 Mean) | Δ vs Cfg-0 | Pixel AUROC (Core-5 Mean) | Δ vs Cfg-0 | PRO@0.30 Texture Mean | Δ vs Cfg-0 | Gate Pass? |
+#### 5.5.4. Bảng Kết Quả Ablation Core-5 (Đang Tái Thực Nghiệm Sạch Mức 3 Trên Kaggle T4x2)
+| Cfg | Image AUROC (Core-5 Mean) | Δ vs B0/Cfg-0 | Pixel AUROC (Core-5 Mean) | Δ vs B0/Cfg-0 | PRO@0.30 Texture Mean | Δ vs B0/Cfg-0 | Trạng thái |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Cfg-0** | 89.71% | Ref | 97.64% | Ref | 83.35% | Ref | Ref (Baseline đối chứng) |
-| **Cfg-1** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-2** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-3** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-4** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-5** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-6** | `—` | `—` | `—` | `—` | `—` | `—` | `[Ablation]` |
-| **Cfg-7** | **94.94%** | **+5.23%** | **97.92%** | **+0.28%** | **88.71%** | **+5.36%** | **PASSED (3/3 Tiêu chí Gate)** |
-
-> [!IMPORTANT]
-> **Kết Luận Đánh Giá Gate Stage 1:**  
-> Cấu hình hoàn chỉnh **Cfg-7 (FC-DSKD)** vượt trọn vẹn **3/3 tiêu chí Gate** so với **Cfg-0 (Baseline)**:
-> 1. **Δ PRO@0.30 (Texture, Core-5):** **+5.36%** (`83.35%` $\rightarrow$ **`88.71%`**), vượt ngưỡng $\ge +3.0\%$.
-> 2. **Δ Pixel AUROC (Overall, Core-5):** **+0.28%** (`97.64%` $\rightarrow$ **`97.92%`**), vượt ngưỡng $\ge 0.0\%$.
-> 3. **Δ Image AUROC (Overall, Core-5):** **+5.23%** (`89.71%` $\rightarrow$ **`94.94%`**), vượt xa ngưỡng $\ge -0.5\%$.
-> Đặc biệt trên từng danh mục Core-5: `carpet` tăng **+12.04%** Img AUROC và **+8.31%** PRO@0.30 (`86.01%` $\rightarrow$ `94.32%`); `tile` tăng **+5.45%** Img AUROC và **+2.40%** PRO@0.30 (`80.69%` $\rightarrow$ `83.09%`); `screw` tăng **+5.76%** Img AUROC.
+| **B0-Clean (Core-5 Ref)** | 92.04% | Ref | 97.48% | Ref | 83.15% | Ref | Mốc B0 chuẩn (đợt chạy 1) |
+| **Cfg-0** | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | *Bản cũ (`89.71%`) vô hiệu do lệch `omega_ctx`* |
+| **Cfg-1..Cfg-6** | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | `[Đang chạy sạch]` | `—` | Đang chạy trên `cs331-ablation-core5` & `cs331-clean-fc-full15` |
+| **Cfg-7 (Đợt chạy 1)** | **94.94%** | **+2.90% vs B0** | **97.92%** | **+0.44% vs B0** | **88.71%** | **+5.56% vs B0** | Đang tái kiểm chứng với trainer đã sửa + 3 seeds |
 
 ### 5.6. Phân Tích Độ Phức Tạp & Hiệu Năng Tính Toán
-| Mô hình | Tổng Tham số (M) | Tham số Trainable (M) | FLOPs (G) | MACs (G) | Bộ nhớ VRAM | Thời gian Train (200 ep) |
+| Mô hình | Tổng Tham số (M) | Tham số Trainable (M) | FLOPs (G) | MACs (G) | Trọng số FP32 / File `.pth` | Thời gian Train (200 ep, T4) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **B0-Paper (Table 6)** | 39.30 | — | — | 6.17 | 105 MB | — |
-| **B0-Clean (Tái hiện)** | 12.549 | 9.766 | 13.48 | 6.74 | ~2.2 GB | ~20 - 24 phút / cat |
-| **Method A (FC-DSKD)** | 12.549 (+0.00%) | 9.766 (+0.00%) | 13.50 (+0.16%) | 6.75 | ~2.2 GB | ~25 - 27 phút / cat (T4) |
+| **B0-Paper (Table 6)** | 39.30 | — | — | 6.17 | 105 MB (RAM) | — |
+| **B0-Clean (Thực đo PyTorch)** | **12.549** (`12,548,608`) | **9.766** (`9,765,824`) | **13.787** | **6.893** | 47.87 MB / 122.65 MB | ~20 – 24 phút / cat |
+| **Method A (FC-DSKD)** | **12.549** (`+0.00%`) | **9.766** (`+0.00%`) | **13.787** (+~0.01G ops) | **6.893** | 47.87 MB (+940 B JSON) | 24.3 phút TB / cat (10.3–46.2m) |
+
+*(Số đo GPU Latency ms/img, Throughput FPS và Peak VRAM MB trên NVIDIA Tesla T4 được xuất tự động qua `scripts/profile_gpu.py` trong đợt chạy Mức 3.)*
 
 ---
 
-## 6. KẾT LUẬN & HƯỚNG PHÁT TRIỂN (CONCLUSION)
+## 6. KẾT LUẬN, HẠN CHẾ & HƯỚNG PHÁT TRIỂN (CONCLUSION)
 
 ### 6.1. Tổng kết Giai đoạn 1 (Baseline Verification)
-- Đồ án đã tái hiện thành công mô hình Baseline DSKD trên toàn bộ 15 danh mục của benchmark MVTec AD, đạt Image AUROC **93.44%** và Pixel AUROC trung bình **95.75%** dưới giao thức nghiêm ngặt không rò rỉ dữ liệu.
-- Đã xác thực trên số liệu thực tế điểm nghẽn lớn nhất của DSKD gốc nằm ở các danh mục bề mặt kết cấu (`wood`, `leather`, `tile`) và các danh mục cần độ nhạy chi tiết cao (`transistor`, `capsule`, `screw`).
+- Đồ án đã tái hiện mô hình Baseline DSKD (`B0-Clean`) trên 15 danh mục MVTec AD theo thiết lập 3-tầng ResNet-18 (`12.549M` params, `13.787G` FLOPs), đạt trung bình `93.44%` Image AUROC, `95.75%` Pixel AUROC và `88.61%` PRO@0.30 ở đợt chạy đầu tiên.
+- Đã định vị rõ điểm nghẽn lớn nhất nằm ở nhóm bề mặt kết cấu Texture (`wood`, `leather`, `tile`) và các vật thể yêu cầu độ nhạy cấu trúc cao (`transistor`, `capsule`, `screw`).
 
-### 6.2. Hoàn Tất Giai đoạn 2 (Method A Implementation & Full-15 Verification)
-- **Nghiên cứu & Thiết kế:** Đã hoàn thành phân tích toán học và thiết kế 3 mô-đun của Phương pháp Cải tiến A (`FC-DSKD`): Mô-đun $A_1$ (Spatial-Focal & Contextual Patch Distillation Loss), Mô-đun $A_2$ (Asymmetric Stop-Gradient Consistency Loss $\ell_{e-d}^{\text{asym}}$), và Mô-đun $A_3$ (Val-Calibrated Synergistic Anomaly Map Fusion & Top-$q\%$ Scoring).
-- **Cài đặt & Kiểm thử:** Toàn bộ mã nguồn đã được đóng gói thành các module chuẩn mực trong thư mục `src/anomaly_detection/`. Đã vượt qua 100% (12/12) bài kiểm thử đơn vị tự động trong `tests/test_method_a.py`.
-- **Bảo toàn tham số:** Đảm bảo tính trực giao tuyệt đối với Phương pháp B (Agent 4) và bổ sung đúng **+0.00M tham số học được**.
-- **Kết quả Thực nghiệm Full-15 trên Kaggle GPU Tesla T4 x2:**
-  - **Image AUROC trung bình (15 danh mục):** Đạt **97.35%** (**+3.91%** so với B0-Clean là 93.44%). Nhóm Texture tăng bứt phá **+7.05%** (đạt **98.16%**, riêng `leather` đạt **100.00%**).
-  - **Pixel AUROC trung bình (15 danh mục):** Đạt **96.97%** (**+1.22%** so với B0-Clean là 95.75%). Nhóm Texture tăng **+3.15%** (đạt **96.75%**, riêng `wood` tăng **+9.93%**).
-  - **PRO@0.30 trung bình (15 danh mục):** Đạt **91.05%** (**+2.44%** so với B0-Clean là 88.61%). Đặc biệt nhóm Texture tăng mạnh **+8.43%** (`81.78%` $\rightarrow$ **`90.21%`**, riêng `wood` tăng **+23.60%** từ `62.91%` lên `86.51%`).
-  - **Minh chứng trực quan:** Đã xuất bộ 40 ảnh biểu đồ hội tụ (`training_curves.png`) và phân bố trọng số tiêu cự (`focal_weights_distribution.png`) cùng toàn bộ số liệu JSON/CSV trong `results/` và `checkpoints/`.
+### 6.2. Tiến độ Giai đoạn 2 (Method A `FC-DSKD`) & Kiểm toán Độ tin cậy
+- **Cài đặt & Kiểm thử:** Toàn bộ mã nguồn Method A đã đóng gói hoàn chỉnh với `+0.00M` tham số học được, vượt qua **24/24 bài kiểm thử đơn vị** (`tests/`) và bài kiểm thử hồi quy sau đợt kiểm toán `24/11/2026`.
+- **Kết quả sơ bộ Full-15 (đợt chạy 1):** `FC-DSKD` nâng Image AUROC lên **97.35%** (`+3.91%`), Pixel AUROC lên **96.97%** (`+1.22%`), PRO@0.30 lên **91.05%** (`+2.44%`), đặc biệt bứt phá trên nhóm Texture (`+7.05% Img`, `+8.43% PRO@30`, `+8.73% PRO@05`).
+- **Tái thực nghiệm sạch Mức 3:** Đang chạy song song trên Kaggle GPU để cung cấp bộ số liệu sạch 100% (trainer đã sửa lỗi chọn checkpoint + hiệu chuẩn trên `best_checkpoint`, mask `NEAREST`, đầy đủ Ablation `Cfg-0..7`, đa hạt giống 3 seeds `42, 123, 777`, profiling T4 và ảnh heatmap MVTec AD thật).
+
+### 6.3. Hạn Chế & Mối Đe Dọa Tính Hợp Lệ (Limitations & Threats to Validity)
+1. **Hiệu chuẩn toàn cục trên nhóm Object:** Dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ chung cho cả nền và vật thể làm giảm `PRO@0.05` trên một số vật thể căn chỉnh cứng (`bottle`, `toothbrush`); hướng khắc phục là *spatial-aware calibration*.
+2. **Độ nhạy trên danh mục ít mẫu validation:** Với `toothbrush` (chỉ 12 ảnh `val/good`), thống kê hiệu chuẩn có phương sai lớn.
+3. **Tính "Lightweight" còn chờ Method B (`Lite-DSKD`):** Method A tối ưu chất lượng với `+0` tham số nhưng chưa nén sâu FLOPs/Params; mục tiêu nén biên toàn diện sẽ được hoàn thiện khi Thành viên 2 hoàn tất Method B và tổ hợp `C1`.

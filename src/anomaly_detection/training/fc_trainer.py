@@ -217,20 +217,30 @@ class FCDSKDTrainer:
             if val_loader is not None and (epoch % val_frequency == 0 or epoch == epochs):
                 val_metrics = self.validate(val_loader, epoch=epoch)
 
-            val_total = val_metrics.get("val_loss_total", train_metrics["loss_total"])
+            # Record history without substituting train loss on non-validation epochs
+            val_logged: Optional[float] = (
+                val_metrics["val_loss_total"]
+                if val_metrics
+                else (None if val_loader is not None else train_metrics["loss_total"])
+            )
 
-            # Record history
             self.history["epoch"].append(epoch)
             self.history["train_loss_e"].append(train_metrics["loss_e"])
             self.history["train_loss_d"].append(train_metrics["loss_d"])
             self.history["train_loss_ed"].append(train_metrics["loss_ed"])
             self.history["train_loss_total"].append(train_metrics["loss_total"])
             self.history["beta"].append(train_metrics["beta"])
-            self.history["val_loss_total"].append(val_total)
+            self.history["val_loss_total"].append(val_logged)
 
-            is_best = val_total < best_val_loss
-            if is_best:
-                best_val_loss = val_total
+            # Select best checkpoint strictly on validation epochs when val_loader is provided
+            if val_loader is not None:
+                is_best = bool(val_metrics) and (val_metrics["val_loss_total"] < best_val_loss)
+                if is_best:
+                    best_val_loss = val_metrics["val_loss_total"]
+            else:
+                is_best = train_metrics["loss_total"] < best_val_loss
+                if is_best:
+                    best_val_loss = train_metrics["loss_total"]
 
             # Save checkpoint
             checkpoint_state = {
@@ -250,8 +260,8 @@ class FCDSKDTrainer:
             )
 
             # Console output
-            val_str = f" | Val: {val_total:.5f}" if val_metrics else ""
-            best_mark = " [*Best*]" if is_best and val_metrics else ""
+            val_str = f" | Val: {val_metrics['val_loss_total']:.5f}" if val_metrics else ""
+            best_mark = " [*Best*]" if is_best and (val_metrics or val_loader is None) else ""
             print(
                 f"Epoch [{epoch:3d}/{epochs:3d}] ({epoch_duration:.2f}s) "
                 f"L_e: {train_metrics['loss_e']:.5f} | "
@@ -268,10 +278,19 @@ class FCDSKDTrainer:
         total_time = time.time() - start_time
         print(f"Training completed in {total_time / 60:.2f} minutes. Best Val Loss: {best_val_loss:.5f}")
 
-        # Post-training Normal-Validation Calibration
+        # Post-training Normal-Validation Calibration using best_checkpoint weights (when available)
         calib_stats = {}
         if val_loader is not None:
-            print("Running post-training Normal-Validation Calibration (Module A3)...")
+            best_ckpt_path = self.checkpoint_manager.get_best_checkpoint()
+            if save_best and best_ckpt_path is not None:
+                best_state = self.checkpoint_manager.load(best_ckpt_path, map_location=self.device)
+                self.model.load_state_dict(best_state["model_state_dict"])
+                print(
+                    f"Loaded best checkpoint (epoch {best_state.get('epoch', '?')}) "
+                    "for matched Normal-Validation Calibration (Module A3)..."
+                )
+            else:
+                print("Running post-training Normal-Validation Calibration (Module A3)...")
             calib_stats = self.calibrator.fit(
                 model=self.model,
                 val_loader=val_loader,

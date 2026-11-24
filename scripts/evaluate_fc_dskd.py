@@ -56,6 +56,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=str, default=None, help="Compute device ('cuda' or 'cpu')")
     parser.add_argument("--output_dir", type=str, default=None, help="Directory to save evaluation results and plots")
     parser.add_argument("--num_vis_samples", type=int, default=5, help="Number of qualitative samples to visualize")
+    # Ablation inference overrides
+    parser.add_argument("--omega_ctx", type=float, default=None, help="Override contextual patch weight omega_ctx")
+    parser.add_argument("--alpha_weights", type=float, nargs=3, default=None, help="Override 3 depth fusion weights")
+    parser.add_argument("--eta_concordance", type=float, default=None, help="Override concordance boost eta")
+    parser.add_argument("--zeta_consistency", type=float, default=None, help="Override consistency weight zeta")
+    parser.add_argument("--rho_tail", type=float, default=None, help="Override tail-fraction rho_tail (0.0 = max)")
+    parser.add_argument("--no_calibration", action="store_true", default=False, help="Disable Z-score calibration")
+    parser.add_argument(
+        "--scorer_mode",
+        type=str,
+        default="fc",
+        choices=["fc", "baseline"],
+        help="Scorer mode: 'fc' (FCDSKDAnomalyScorer) or 'baseline' (DSKDAnomalyScorer M_{t-d} + max)",
+    )
     return parser.parse_args()
 
 
@@ -67,17 +81,17 @@ def main() -> None:
     data_root = args.data_root or config.get("dataset", {}).get("data_root", "/kaggle/input/mvtec-ad")
     img_size = config.get("dataset", {}).get("img_size", 256)
 
-    # Scorer hyperparameters
+    # Scorer hyperparameters (with CLI ablation overrides)
     loss_lambda = config.get("loss", {}).get("lambda", 0.1)
-    omega_ctx = config.get("loss", {}).get("omega_ctx", 0.5)
+    omega_ctx = args.omega_ctx if args.omega_ctx is not None else config.get("loss", {}).get("omega_ctx", 0.5)
     norm_variant = config.get("loss", {}).get("norm_variant", "N1")
 
-    alpha_weights = tuple(config.get("inference", {}).get("alpha_weights", [0.4, 0.6, 0.8]))
-    eta_concordance = config.get("inference", {}).get("eta_concordance", 0.3)
-    zeta_consistency = config.get("inference", {}).get("zeta_consistency", 0.0)
-    rho_tail = config.get("inference", {}).get("rho_tail", 0.001)
+    alpha_weights = tuple(args.alpha_weights) if args.alpha_weights is not None else tuple(config.get("inference", {}).get("alpha_weights", [0.4, 0.6, 0.8]))
+    eta_concordance = args.eta_concordance if args.eta_concordance is not None else config.get("inference", {}).get("eta_concordance", 0.3)
+    zeta_consistency = args.zeta_consistency if args.zeta_consistency is not None else config.get("inference", {}).get("zeta_consistency", 0.0)
+    rho_tail = args.rho_tail if args.rho_tail is not None else config.get("inference", {}).get("rho_tail", 0.001)
     gaussian_sigma = config.get("inference", {}).get("gaussian_sigma", 4.0)
-    use_calibration = config.get("inference", {}).get("use_calibration", True)
+    use_calibration = (not args.no_calibration) and config.get("inference", {}).get("use_calibration", True)
 
     dfe_input_type = config.get("model", {}).get("dfe_input_type", "raw")
     detach_dfe_input = config.get("model", {}).get("detach_dfe_input", True)
@@ -151,19 +165,28 @@ def main() -> None:
     print(f"Loaded test dataset: {len(test_dataset)} total images.")
 
     # 4. Instantiate Anomaly Scorer
-    scorer = FCDSKDAnomalyScorer(
-        calibrator=calibrator,
-        img_size=img_size,
-        loss_lambda=loss_lambda,
-        omega_ctx=omega_ctx,
-        alpha_weights=alpha_weights,
-        eta_concordance=eta_concordance,
-        zeta_consistency=zeta_consistency,
-        rho_tail=rho_tail,
-        gaussian_sigma=gaussian_sigma,
-        norm_variant=norm_variant,
-        use_calibration=use_calibration,
-    )
+    if args.scorer_mode == "baseline":
+        from src.anomaly_detection.inference.anomaly_scorer import DSKDAnomalyScorer
+        scorer = DSKDAnomalyScorer(
+            img_size=img_size,
+            loss_lambda=loss_lambda,
+            gaussian_sigma=gaussian_sigma,
+            norm_variant=norm_variant,
+        )
+    else:
+        scorer = FCDSKDAnomalyScorer(
+            calibrator=calibrator,
+            img_size=img_size,
+            loss_lambda=loss_lambda,
+            omega_ctx=omega_ctx,
+            alpha_weights=alpha_weights,
+            eta_concordance=eta_concordance,
+            zeta_consistency=zeta_consistency,
+            rho_tail=rho_tail,
+            gaussian_sigma=gaussian_sigma,
+            norm_variant=norm_variant,
+            use_calibration=use_calibration,
+        )
 
     all_pred_maps = []
     all_pred_scores = []
@@ -254,7 +277,13 @@ def main() -> None:
         baseline_maps = pred_maps  # Default fallback
         if args.baseline_checkpoint and os.path.exists(args.baseline_checkpoint):
             print("Loading baseline checkpoint for visual delta comparison...")
-            base_model = DSKDModel().to(device)
+            base_model = DSKDModel(
+                pretrained_teacher=True,
+                has_f3_conv=has_f3_conv,
+                dfe_input_type=dfe_input_type,
+                detach_dfe_input=detach_dfe_input,
+                upsample_mode=upsample_mode,
+            ).to(device)
             base_state = torch.load(args.baseline_checkpoint, map_location=device, weights_only=False)
             base_model.load_state_dict(base_state["model_state_dict"])
             from src.anomaly_detection.inference.anomaly_scorer import DSKDAnomalyScorer
@@ -272,19 +301,20 @@ def main() -> None:
         for i in vis_indices:
             sample = test_dataset[i]
             img_tensor = sample["image"] if isinstance(sample, dict) else sample[0]
-            # Denormalize from ImageNet stats for display: (C, H, W) → (H, W, C) in [0, 1]
+            # Denormalize from ImageNet stats for display: (C, H, W) -> (H, W, C) in [0, 1]
             mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-            std  = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+            std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
             img_np = img_tensor.numpy().transpose(1, 2, 0)
             img_np = np.clip(img_np * std + mean, 0.0, 1.0)
             vis_images_np.append(img_np)
         vis_images_np = np.array(vis_images_np, dtype=np.float32)
 
         visualizer.create_comparison_grid(
-            gt_masks=gt_masks,
-            baseline_maps=baseline_maps,
-            method_a_maps=pred_maps,
-            sample_indices=vis_indices.tolist(),
+            images=vis_images_np,
+            gt_masks=gt_masks[vis_indices],
+            baseline_maps=baseline_maps[vis_indices],
+            method_a_maps=pred_maps[vis_indices],
+            sample_indices=list(range(len(vis_indices))),
             save_path=grid_path,
             category=category,
         )

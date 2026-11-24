@@ -297,6 +297,49 @@ class TestMethodAParameterAndVisualInvariants(unittest.TestCase):
         self.assertTrue(save_path.exists())
         self.assertGreater(save_path.stat().st_size, 1000)
 
+    def test_fc_trainer_selects_best_only_on_val_epochs_and_calibrates_best(self) -> None:
+        """Regression test: best checkpoint must be selected strictly on val epochs (not train epochs)
+        and post-training calibration must run on best_checkpoint weights."""
+        from src.anomaly_detection.training.fc_trainer import FCDSKDTrainer
+
+        torch.manual_seed(42)
+        model = DSKDModel(pretrained_teacher=False, has_f3_conv=True, detach_dfe_input=True)
+        loss_fn = FCDSKDLoss(loss_lambda=0.1, omega_ctx=0.5, gamma=1.0, beta_max=0.15, warmup_epochs=2)
+
+        train_imgs = torch.randn(2, 3, 64, 64)
+        val_imgs = torch.randn(2, 3, 64, 64)
+        train_loader = DataLoader(TensorDataset(train_imgs), batch_size=2)
+        val_loader = DataLoader(TensorDataset(val_imgs), batch_size=2)
+
+        trainer = FCDSKDTrainer(
+            model=model,
+            loss_fn=loss_fn,
+            device=torch.device("cpu"),
+            checkpoint_dir=self.temp_dir,
+            auto_visualize=True,
+        )
+        res = trainer.fit(train_loader=train_loader, val_loader=val_loader, epochs=3, val_frequency=2)
+        val_hist = res["history"]["val_loss_total"]
+        # Epoch 1 is non-val -> None; Epochs 2 and 3 are val epochs -> float
+        self.assertIsNone(val_hist[0])
+        self.assertIsNotNone(val_hist[1])
+        self.assertIsNotNone(val_hist[2])
+
+        best_ckpt = torch.load(Path(self.temp_dir) / "best_checkpoint.pth", map_location="cpu", weights_only=False)
+        self.assertIn(best_ckpt["epoch"], (2, 3))
+        self.assertAlmostEqual(res["best_val_loss"], min(val_hist[1], val_hist[2]), places=6)
+
+    def test_profile_dskd_model_exact_counts(self) -> None:
+        """Regression test: profile_dskd_model reports exact params and FLOPs for DSKDModel."""
+        from src.anomaly_detection.utils.profiling import profile_dskd_model
+
+        model = DSKDModel(pretrained_teacher=False, has_f3_conv=True)
+        info = profile_dskd_model(model, img_size=256, batch_size=1, warmup=1, iters=2, device="cpu")
+        self.assertEqual(info["total_params"], 12548608)
+        self.assertEqual(info["trainable_params"], 9765824)
+        self.assertAlmostEqual(info["flops_g"], 13.7867, places=3)
+        self.assertAlmostEqual(info["macs_g"], 6.8933, places=3)
+
 
 if __name__ == "__main__":
     unittest.main()

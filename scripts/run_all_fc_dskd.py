@@ -91,6 +91,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=200)
     parser.add_argument("--batch_size", type=int, default=16)
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--checkpoint_dir", type=str, default="checkpoints/method_a_fc_dskd")
     parser.add_argument("--output_dir", type=str, default="results/method_a_fc_dskd")
@@ -100,6 +101,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gamma", type=float, default=None, help="Focal exponent override (0.0 for Cfg-0/1)")
     parser.add_argument("--omega_ctx", type=float, default=None, help="Context weight override")
     parser.add_argument("--beta_max", type=float, default=None, help="Beta_max override (0.0 to disable A2)")
+    parser.add_argument("--alpha_weights", type=float, nargs=3, default=None, help="Override 3 depth fusion weights")
+    parser.add_argument("--eta_concordance", type=float, default=None, help="Override concordance boost eta")
+    parser.add_argument("--zeta_consistency", type=float, default=None, help="Override consistency weight zeta")
+    parser.add_argument("--rho_tail", type=float, default=None, help="Override tail-fraction rho_tail (0.0 = max)")
+    parser.add_argument("--no_calibration", action="store_true", default=False, help="Disable Z-score calibration")
+    parser.add_argument(
+        "--scorer_mode",
+        type=str,
+        default="fc",
+        choices=["fc", "baseline"],
+        help="Evaluation scorer mode ('fc' for Module A3, 'baseline' for Cfg-0..Cfg-4)",
+    )
     parser.add_argument("--tag", type=str, default=None,
                         help="Experiment tag appended to checkpoint_dir and output_dir (e.g. 'cfg0', 'cfg7')")
     return parser.parse_args()
@@ -293,6 +306,7 @@ def main() -> None:
                 "--data_root", str(data_root),
                 "--epochs", str(args.epochs),
                 "--batch_size", str(args.batch_size),
+                "--seed", str(args.seed),
                 "--device", args.device,
                 "--output_dir", str(ckpt_root),
             ]
@@ -321,7 +335,20 @@ def main() -> None:
             "--batch_size", str(args.batch_size),
             "--device", args.device,
             "--output_dir", str(cat_out),
+            "--scorer_mode", args.scorer_mode,
         ]
+        if args.omega_ctx is not None:
+            eval_cmd += ["--omega_ctx", str(args.omega_ctx)]
+        if args.alpha_weights is not None:
+            eval_cmd += ["--alpha_weights"] + [str(a) for a in args.alpha_weights]
+        if args.eta_concordance is not None:
+            eval_cmd += ["--eta_concordance", str(args.eta_concordance)]
+        if args.zeta_consistency is not None:
+            eval_cmd += ["--zeta_consistency", str(args.zeta_consistency)]
+        if args.rho_tail is not None:
+            eval_cmd += ["--rho_tail", str(args.rho_tail)]
+        if args.no_calibration:
+            eval_cmd += ["--no_calibration"]
         # Pass baseline checkpoint if available for visual comparison
         base_ckpt_path = Path("checkpoints/baseline_b0") / category / "best_checkpoint.pth"
         if base_ckpt_path.exists():

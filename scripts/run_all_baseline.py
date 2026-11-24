@@ -75,6 +75,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--epochs", type=int, default=200, help="Epochs per category (default: 200)")
     parser.add_argument("--batch_size", type=int, default=16, help="Batch size (default: 16)")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed (default: 42)")
     parser.add_argument("--device", type=str, default="cuda", help="Compute device ('cuda' or 'cpu')")
     parser.add_argument("--checkpoint_dir", type=str, default="checkpoints/baseline_b0", help="Root checkpoint dir")
     parser.add_argument("--output_dir", type=str, default="results/baseline_b0", help="Root results dir")
@@ -318,6 +319,7 @@ def main() -> None:
                 "--data_root", str(data_root),
                 "--epochs", str(args.epochs),
                 "--batch_size", str(args.batch_size),
+                "--seed", str(args.seed),
                 "--device", args.device,
                 "--output_dir", str(checkpoint_root),
             ]

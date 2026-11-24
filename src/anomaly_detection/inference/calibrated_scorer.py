@@ -21,8 +21,11 @@ import torch.nn.functional as F
 from scipy.ndimage import gaussian_filter
 from torch.utils.data import DataLoader
 
-from src.anomaly_detection.losses.fc_dskd_loss import compute_fc_layer_discrepancy
-from src.anomaly_detection.models.dskd import DSKDModel
+from src.anomaly_detection.losses.fc_dskd_loss import (
+    compute_contextual_patch_features,
+    compute_fc_layer_discrepancy,
+)
+from src.anomaly_detection.models.dskd import DSKDModel, l2_normalize_features
 
 
 class NormalCalibrator:
@@ -255,39 +258,84 @@ class FCDSKDAnomalyScorer:
             "m_fuse_layer": [],
         }
 
+        need_ed = (self.zeta_consistency != 0.0) or return_components
+
         for k in range(k_stages):
-            # 1. Compute layer discrepancy maps (Eq. A3 - A5)
-            m_te_k, _, _ = compute_fc_layer_discrepancy(
-                f_t[k], f_e[k],
-                loss_lambda=self.loss_lambda,
-                omega_ctx=self.omega_ctx,
-                norm_variant=self.norm_variant,
-                eps=self.eps,
-            )
-            m_td_k, _, _ = compute_fc_layer_discrepancy(
-                f_t[k], f_d[k],
-                loss_lambda=self.loss_lambda,
-                omega_ctx=self.omega_ctx,
-                norm_variant=self.norm_variant,
-                eps=self.eps,
-            )
-            m_ed_k, _, _ = compute_fc_layer_discrepancy(
-                f_e[k], f_d[k],
-                loss_lambda=self.loss_lambda,
-                omega_ctx=self.omega_ctx,
-                norm_variant=self.norm_variant,
-                eps=self.eps,
-            )
+            # 1. Compute layer discrepancy maps (Eq. A3 - A5) reusing per-branch normalized features
+            if self.norm_variant == "N1":
+                norm_t = l2_normalize_features(f_t[k], eps=self.eps)
+                norm_e = l2_normalize_features(f_e[k], eps=self.eps)
+                norm_d = l2_normalize_features(f_d[k], eps=self.eps)
+
+                d_pt_te = (
+                    self.loss_lambda * 0.5 * torch.sum((norm_t - norm_e) ** 2, dim=1, keepdim=True)
+                    + (1.0 - torch.sum(norm_t * norm_e, dim=1, keepdim=True))
+                )
+                d_pt_td = (
+                    self.loss_lambda * 0.5 * torch.sum((norm_t - norm_d) ** 2, dim=1, keepdim=True)
+                    + (1.0 - torch.sum(norm_t * norm_d, dim=1, keepdim=True))
+                )
+
+                if self.omega_ctx > 0.0:
+                    g_t = compute_contextual_patch_features(f_t[k], kernel_size=3, eps=self.eps)
+                    g_e = compute_contextual_patch_features(f_e[k], kernel_size=3, eps=self.eps)
+                    g_d = compute_contextual_patch_features(f_d[k], kernel_size=3, eps=self.eps)
+                    m_te_k = d_pt_te + self.omega_ctx * (1.0 - torch.sum(g_t * g_e, dim=1, keepdim=True))
+                    m_td_k = d_pt_td + self.omega_ctx * (1.0 - torch.sum(g_t * g_d, dim=1, keepdim=True))
+                else:
+                    g_e = g_d = None
+                    m_te_k = d_pt_te
+                    m_td_k = d_pt_td
+
+                if need_ed:
+                    d_pt_ed = (
+                        self.loss_lambda * 0.5 * torch.sum((norm_e - norm_d) ** 2, dim=1, keepdim=True)
+                        + (1.0 - torch.sum(norm_e * norm_d, dim=1, keepdim=True))
+                    )
+                    if self.omega_ctx > 0.0 and g_e is not None and g_d is not None:
+                        m_ed_k = d_pt_ed + self.omega_ctx * (1.0 - torch.sum(g_e * g_d, dim=1, keepdim=True))
+                    else:
+                        m_ed_k = d_pt_ed
+                else:
+                    m_ed_k = None
+            else:
+                m_te_k, _, _ = compute_fc_layer_discrepancy(
+                    f_t[k], f_e[k],
+                    loss_lambda=self.loss_lambda,
+                    omega_ctx=self.omega_ctx,
+                    norm_variant=self.norm_variant,
+                    eps=self.eps,
+                )
+                m_td_k, _, _ = compute_fc_layer_discrepancy(
+                    f_t[k], f_d[k],
+                    loss_lambda=self.loss_lambda,
+                    omega_ctx=self.omega_ctx,
+                    norm_variant=self.norm_variant,
+                    eps=self.eps,
+                )
+                if need_ed:
+                    m_ed_k, _, _ = compute_fc_layer_discrepancy(
+                        f_e[k], f_d[k],
+                        loss_lambda=self.loss_lambda,
+                        omega_ctx=self.omega_ctx,
+                        norm_variant=self.norm_variant,
+                        eps=self.eps,
+                    )
+                else:
+                    m_ed_k = None
 
             # 2. Rectified Z-score standardization (Eq. A11)
             if self.use_calibration:
                 mu_te, std_te = self.calibrator.get("t-e", k)
                 mu_td, std_td = self.calibrator.get("t-d", k)
-                mu_ed, std_ed = self.calibrator.get("e-d", k)
 
                 hat_te_k = torch.clamp((m_te_k - mu_te) / std_te, min=0.0)
                 hat_td_k = torch.clamp((m_td_k - mu_td) / std_td, min=0.0)
-                hat_ed_k = torch.clamp((m_ed_k - mu_ed) / std_ed, min=0.0)
+                if m_ed_k is not None:
+                    mu_ed, std_ed = self.calibrator.get("e-d", k)
+                    hat_ed_k = torch.clamp((m_ed_k - mu_ed) / std_ed, min=0.0)
+                else:
+                    hat_ed_k = None
             else:
                 hat_te_k = m_te_k
                 hat_td_k = m_td_k
@@ -303,9 +351,10 @@ class FCDSKDAnomalyScorer:
             concordance = self.eta_concordance * torch.sqrt(torch.clamp(hat_td_k * hat_te_k, min=0.0) + self.eps)
             
             # Cross-student consistency contribution
-            consistency = self.zeta_consistency * hat_ed_k
-
-            m_fuse_k = linear_union + concordance + consistency
+            if self.zeta_consistency != 0.0 and hat_ed_k is not None:
+                m_fuse_k = linear_union + concordance + self.zeta_consistency * hat_ed_k
+            else:
+                m_fuse_k = linear_union + concordance
 
             # 4. Upsample to original image resolution and accumulate (Eq. A13)
             m_fuse_up = F.interpolate(

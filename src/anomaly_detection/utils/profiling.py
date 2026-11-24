@@ -110,3 +110,75 @@ def profile_model_cost(
         "throughput_fps": round(float(1000.0 / max(arr.mean(), 1e-6)), 2),
         "peak_vram_mb": peak_vram_mb,
     }
+
+
+def profile_dskd_model(
+    model: nn.Module,
+    img_size: int = 256,
+    batch_size: int = 1,
+    warmup: int = 5,
+    iters: int = 20,
+    device: str | torch.device = "cpu",
+) -> Dict[str, Any]:
+    """Profiles a full image-to-feature DSKDModel (params, FLOPs/MACs, latency, VRAM)."""
+    dev = torch.device(device)
+    model = model.to(dev).eval()
+
+    total_params = count_parameters(model, trainable_only=False)
+    trainable_params = count_parameters(model, trainable_only=True)
+    frozen_params = total_params - trainable_params
+    num_buffers = sum(b.numel() for b in model.buffers())
+
+    single_img = torch.randn(1, 3, img_size, img_size, device=dev)
+    with torch.no_grad():
+        with FlopCounterMode(display=False) as flop_counter:
+            _ = model(single_img)
+        total_flops = int(flop_counter.get_total_flops())
+
+    dummy_img = torch.randn(batch_size, 3, img_size, img_size, device=dev)
+    if dev.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(dev)
+        torch.cuda.synchronize(dev)
+
+    with torch.no_grad():
+        for _ in range(warmup):
+            _ = model(dummy_img)
+        if dev.type == "cuda":
+            torch.cuda.synchronize(dev)
+
+        timings_ms = []
+        for _ in range(iters):
+            if dev.type == "cuda":
+                torch.cuda.synchronize(dev)
+            t0 = time.perf_counter()
+            _ = model(dummy_img)
+            if dev.type == "cuda":
+                torch.cuda.synchronize(dev)
+            t1 = time.perf_counter()
+            timings_ms.append((t1 - t0) * 1000.0 / batch_size)
+
+    arr = np.asarray(timings_ms, dtype=np.float64)
+    peak_vram_mb = (
+        round(torch.cuda.max_memory_allocated(dev) / (1024**2), 2)
+        if dev.type == "cuda"
+        else 0.0
+    )
+
+    return {
+        "device": str(dev),
+        "gpu_name": torch.cuda.get_device_name(dev) if dev.type == "cuda" else "CPU",
+        "img_size": img_size,
+        "batch_size": batch_size,
+        "total_params": total_params,
+        "trainable_params": trainable_params,
+        "frozen_params": frozen_params,
+        "num_buffers": num_buffers,
+        "fp32_weights_mb": round(total_params * 4 / (1024**2), 2),
+        "flops_g": round(total_flops / 1e9, 4),
+        "macs_g": round(total_flops / 2e9, 4),
+        "latency_forward_ms_mean": round(float(arr.mean()), 3),
+        "latency_forward_ms_std": round(float(arr.std()), 3),
+        "latency_forward_ms_p95": round(float(np.percentile(arr, 95)), 3),
+        "throughput_fps": round(float(1000.0 / max(arr.mean(), 1e-6)), 2),
+        "peak_vram_mb": peak_vram_mb,
+    }

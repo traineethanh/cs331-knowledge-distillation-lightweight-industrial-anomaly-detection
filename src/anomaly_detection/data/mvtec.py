@@ -56,10 +56,17 @@ def build_image_transform(
 
 
 def build_mask_transform(resize_shape: int = 256) -> transforms.Compose:
-    """Builds the ground-truth anomaly mask preprocessing pipeline."""
+    """Builds the ground-truth anomaly mask preprocessing pipeline.
+
+    Uses NEAREST interpolation to preserve sharp binary defect boundaries and
+    prevent bilinear erosion of thin cracks/scratches during downsampling.
+    """
     return transforms.Compose(
         [
-            transforms.Resize((resize_shape, resize_shape)),
+            transforms.Resize(
+                (resize_shape, resize_shape),
+                interpolation=transforms.InterpolationMode.NEAREST,
+            ),
             transforms.ToTensor(),
         ]
     )

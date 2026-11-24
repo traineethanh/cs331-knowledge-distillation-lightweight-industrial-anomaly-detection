@@ -142,7 +142,7 @@ def compute_aupro(
     fpr_arr = np.asarray(fprs, dtype=np.float64)
     pro_arr = np.asarray(pros, dtype=np.float64)
 
-    order = np.argsort(fpr_arr)
+    order = np.lexsort((pro_arr, fpr_arr))
     fpr_arr = fpr_arr[order]
     pro_arr = pro_arr[order]
 
