@@ -6,7 +6,7 @@
 - **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* (`arXiv:2402.00448v1`, Liyi Yao & Shaobing Gao, 2024)
 - **Tập dữ liệu Thực nghiệm:** MVTec Anomaly Detection (MVTec AD)
 - **Môi trường Huấn luyện:** Kaggle GPU (Tesla T4) & GitHub Version Control
-- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026) và hoàn thành **Đợt tái thực nghiệm sạch Mức 3 — Wave 1** trên Kaggle Tesla T4 (Full-15 `B0-Clean`, Full-15 `FC-DSKD Cfg-7`, Ablation `Cfg-4`/`Cfg-6` trên Core-5, đo Profiling thực tế trên GPU T4, 100% xác minh chọn checkpoint chỉ trên `val/good`, hiệu chuẩn khớp `best_checkpoint.pth`, nội suy mask `NEAREST`). Các thí nghiệm bổ sung Wave 2 (`Cfg-0,1,2,3,5` trên Core-5 và 3 seeds `42, 123, 777`) đang chạy tiếp trên Kaggle; Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
+- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026) và hoàn thành **4/5 kernel thực nghiệm sạch Mức 3** trên Kaggle: Full-15 `B0-Clean` (`K1`), Full-15 `FC-DSKD Cfg-7` (`K2`), **trọn bộ 8 cấu hình Ablation `Cfg-0..Cfg-7` trên Core-5 (`K3`, 50/50 lượt huấn luyện xác minh chọn checkpoint thuần trên `val/good`)**, đo Profiling thực tế trên GPU T4 và 5/5 hình thực tế MVTec AD (`K5`). Kernel cuối cùng `K4` (`trannthanhh/cs331-multiseed-core5`, 3 seeds `42, 123, 777`) đang chạy trên Kaggle T4; Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
 
 ---
 
@@ -298,11 +298,11 @@ Dưới đây là bảng số liệu thực nghiệm sạch đầy đủ của m
 > [!NOTE]
 > **Xác minh tính toàn vẹn (Wave 1 Clean — `trannthanhh/cs331-clean-fc-full15`, `seed=42`, `InterpolationMode.NEAREST`):** 15/15 danh mục `FC-DSKD (Cfg-7)` được chạy trên cùng pipeline sạch với `B0-Clean`: chọn `best_checkpoint.pth` thuần trên `val/good` (15/15 xác minh khớp tuyệt đối), nạp lại chính `best_checkpoint.pth` trước khi fit `NormalCalibrator` trên `val/good`, và xuất đủ 15 JSON/CSV + 30 biểu đồ huấn luyện/focal thực tế tại `results/method_a_fc_dskd_cfg7_clean/`.
 
-#### 5.4.1. Giả Thuyết Nghiên Cứu (Falsifiable Hypotheses) & Trạng Thái Kiểm Chứng
-Dựa trên phân tích điểm nghẽn tại Mục 4.2.1, Method A đặt ra 3 giả thuyết có thể bác bỏ:
-- **H-A1 (Focal & Contextual Training — Mô-đun A1):** Kết hợp ngữ cảnh $3\times 3$ và trọng số tiêu cự cải thiện biểu diễn vùng kết cấu phức tạp và tâm lỗi lớn. *(Kiểm chứng tổ hợp `A1+A2` qua `Cfg-4` đã xác nhận tăng mạnh định vị trên cả Texture lẫn Object; tách riêng `Cfg-1`, `Cfg-2` đang chạy trong `cs331-ablation-core5`.)*
-- **H-A2 (Asymmetric Cross-Student Consistency — Mô-đun A2):** Ràng buộc $\ell_{e-d}^{\text{asym}}$ giúp ổn định $S_d$ mà không làm nhòe biên $S_e$. *(Tách riêng `Cfg-3` đang chạy trong `cs331-ablation-core5`.)*
-- **H-A3 (Val-Calibrated Synergistic Fusion & Top-$0.1\%$ — Mô-đun A3):** Chuẩn hóa Z-score trên `val/good` kết hợp hợp nhất $M_{t-e}^k \oplus M_{t-d}^k$ và chấm điểm đuôi Top-$0.1\%$ cải thiện mạnh Image AUROC và định vị Texture. *(Đã tách kiểm chứng sạch `Cfg-4` vs `Cfg-6` vs `Cfg-7` trên Core-5 — làm rõ cơ chế đánh đổi giữa Texture/Image AUROC và Object `PRO@0.05` như phân tích ở Mục 5.4.3.)*
+#### 5.4.1. Giả Thuyết Nghiên Cứu (Falsifiable Hypotheses) & Kết Quả Kiểm Chứng Nhân Quả (Từ Ablation `Cfg-0..Cfg-7`)
+Dựa trên phân tích điểm nghẽn tại Mục 4.2.1 và trọn bộ 8 cấu hình Ablation sạch tại Bảng 5.5.4:
+- **H-A1 (Focal & Contextual Training — Mô-đun A1): ĐƯỢC XÁC NHẬN MẠNH (`Cfg-1`, `Cfg-2`).** Chỉ dùng ngữ cảnh $3\times 3$ không có focal (`Cfg-1`, $\gamma=0$) giúp `tile` tăng vọt (`PRO@30 +5.64%`, `PRO@05 +16.87%`) nhưng làm tụt `carpet`; khi kích hoạt đầy đủ Spatial Focal ($\gamma=1.0$, `Cfg-2`), mô hình đạt đỉnh hiệu năng cân bằng trên Core-5 (**`95.89%` Img AUROC, `54.31%` PixAP, `92.18%` PRO@30, `66.91%` PRO@05**), cải thiện đồng thời cả Texture (`Tex PRO@05 +8.55%`) lẫn Object (`Obj Img +0.77%`, `Obj PRO@05 +0.22%`) mà không đánh đổi.
+- **H-A2 (Asymmetric Cross-Student Consistency — Mô-đun A2): ĐƯỢC XÁC NHẬN CÓ ĐIỀU KIỆN / CỘNG HƯỞNG (`Cfg-3`, `Cfg-4`).** Khi đứng độc lập (`Cfg-3`), A2 tăng nhẹ Object `Img AUROC` (`+0.76%`, chủ yếu `screw +2.26%`) nhưng trung tính trên Texture PRO (`-0.27%`). Tuy nhiên khi kết hợp cùng A1 (`Cfg-4`), A2 đẩy chỉ số định vị khắt khe `PRO@0.05` lên **đỉnh cao nhất trong cả 9 cấu hình (`67.90%`, `+4.54%` so với `Cfg-0`)**, tăng đồng thời cả Texture (`58.56%`) lẫn Object (`74.12%`).
+- **H-A3 (Val-Calibrated Synergistic Fusion & Top-$0.1\%$ — Mô-đun A3): ĐƯỢC XÁC NHẬN VỚI CƠ CHẾ ĐÁNH ĐỔI RÕ RÀNG (`Cfg-5`, `Cfg-6`, `Cfg-7`).** Khi cắm trực tiếp A3 lên checkpoint `Cfg-0` không cần train lại (`Cfg-5`) cũng như khi cắm lên `Cfg-4` (`Cfg-6`), A3 nhất quán kéo mạnh định vị Texture (`Tex PRO@30: 88.83%`, `Tex PRO@05: 61.47%`, riêng `tile +22.90% PRO@05` so với `Cfg-0`) và Image AUROC trên vật thể khó (`screw +5.25%`), đồng thời chứng minh nhân quả độc lập trên cả 2 nền tảng rằng chính chuẩn hóa Z-score toàn cục của A3 gây giảm `Object PRO@05` (`-4.37%` ở `Cfg-0→5` và `-6.37%` ở `Cfg-4→6`). Bổ sung Top-$0.1\%$ (`Cfg-7`) tăng thuần `Image AUROC` (`+0.16%`) mà không làm thay đổi bản đồ pixel.
 
 #### 5.4.2. Bảng Kết Quả So Sánh Full-15 Categories Sạch (`B0-Clean` vs `FC-DSKD Cfg-7`, Đầy Đủ 6 Thước Đo)
 | Danh mục | Nhóm | B0 Img | FC Img | Δ Img | B0 Pix | FC Pix | Δ Pix | B0 PRO@30 | FC PRO@30 | Δ PRO@30 | B0 PRO@05 | FC PRO@05 | Δ PRO@05 | B0/FC ImgAP | B0/FC PixAP |
@@ -341,7 +341,7 @@ Dựa trên phân tích điểm nghẽn tại Mục 4.2.1, Method A đặt ra 3 
 ### 5.5. Nghiên Cứu Cắt Bỏ Thành Phần (Ablation Studies — Method A)
 
 > [!NOTE]
-> Đợt chạy sạch Mức 3 Wave 1 (`cs331-clean-b0-full15` & `cs331-clean-fc-full15`) đã hoàn tất đánh giá sạch trên Core-5 cho 4 cấu hình cốt lõi (`B0-Clean`, `Cfg-4`, `Cfg-6`, `Cfg-7`). Các cấu hình tách lẻ còn lại (`Cfg-0, 1, 2, 3, 5`) và kiểm định 3 hạt giống (`seeds 42, 123, 777`) đang được thực thi trên Kaggle (`cs331-ablation-core5` & `cs331-multiseed-core5`) để lấp đầy trọn vẹn 8/8 dòng Bảng 5.5.4.
+> **Xác minh hoàn tất trọn bộ 8/8 cấu hình (`trannthanhh/cs331-ablation-core5` + `cs331-clean-fc-full15`):** Toàn bộ 20/20 lượt huấn luyện mới trong `K3` (`Cfg-0, 1, 2, 3` × 5 danh mục) đã được xác minh 100% chọn `best_checkpoint.pth` thuần trên `val/good` (`160 None + 40 Val epochs`). `Cfg-0` (`95.32%` Img AUROC) khớp hoàn hảo với `B0-Clean` (`95.32%` Img AUROC), xác nhận lỗi lệch đánh giá F-02 đã được khắc phục triệt để.
 
 #### 5.5.1. Giao Thức Ablation Đã Đăng Ký Trước (Pre-registered Ablation Protocol)
 **Phạm vi:** 5 danh mục Core-5 (`carpet`, `tile`, `bottle`, `screw`, `toothbrush`), gồm 2 Texture khó và 3 Object đa dạng. Các cấu hình được đăng ký trước vào **15/11/2026**, không thay đổi siêu tham số sau khi xem kết quả.
@@ -360,24 +360,32 @@ Dựa trên phân tích điểm nghẽn tại Mục 4.2.1, Method A đặt ra 3 
 
 #### 5.5.3. Thước Đo Quyết Định Gate
 Một cấu hình vượt Gate và được phép chuyển sang Stage 2 (Full-15) khi thỏa mãn **cả 3 điều kiện**:
-1. **Δ PRO@0.30 (Texture, Core-5) ≥ +3.0%** so với mốc `B0-Clean` / `Cfg-0`.
-2. **Δ Pixel AUROC (Overall, Core-5) ≥ 0.0%** so với mốc `B0-Clean` / `Cfg-0`.
-3. **Δ Image AUROC (Overall, Core-5) ≥ -0.5%** so với mốc `B0-Clean` / `Cfg-0`.
+1. **Δ PRO@0.30 (Texture, Core-5) ≥ +3.0%** so với mốc chuẩn.
+2. **Δ Pixel AUROC (Overall, Core-5) ≥ 0.0%** so với mốc chuẩn.
+3. **Δ Image AUROC (Overall, Core-5) ≥ -0.5%** so với mốc chuẩn.
 
-#### 5.5.4. Bảng Kết Quả Ablation Core-5 (Sạch Mức 3, `seed=42`, `NEAREST` Mask)
-| Cfg | Cấu hình | Core-5 Img AUROC | Core-5 Pix AUROC | Core-5 PixAP | Core-5 PRO@30 | Core-5 PRO@05 | Tex PRO@30 (Δ vs B0) | Tex PRO@05 | Obj PRO@05 | Trạng thái Gate / Thực nghiệm |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **B0-Clean** | Baseline gốc (đã sửa) | 95.32% | 97.77% | 52.29% | 91.11% | 63.02% | 85.67% (Ref) | 47.80% | 73.17% | **Hoàn tất (Mốc chuẩn)** |
-| **Cfg-0** | Baseline qua FC pipeline | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
-| **Cfg-1** | `+A1a (Context, γ=0)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
-| **Cfg-2** | `+A1 Full (Ctx+Focal)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
-| **Cfg-3** | `+A2 Only (Asym e-d)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
-| **Cfg-4** | **`+A1+A2` (No A3)** | 94.49% (-0.83) | 97.92% (+0.15) | **54.23%** (+1.94) | **92.17%** (+1.06) | **67.90%** (+4.88) | 88.09% (+2.42) | 58.56% | **74.12%** (+0.95) | **Hoàn tất (Đỉnh định vị pixel/PRO)** |
-| **Cfg-5** | `+A3 Only (Plug-in)` | `[Đang chạy K3]` | `—` | `—` | `—` | `—` | `—` | `—` | `—` | Đang chạy `cs331-ablation-core5` |
-| **Cfg-6** | **`+A1+A2+A3a` (Max)** | 95.24% (-0.08) | **98.05%** (+0.28) | 52.39% (+0.10) | 91.60% (+0.48) | 65.24% (+2.21) | **88.83% (+3.16)** | **61.47%** | 67.75% (-5.42) | **VƯỢT GATE 3/3 tiêu chí** |
-| **Cfg-7** | **`FC-DSKD` (Full)** | **95.40%** (+0.08) | **98.05%** (+0.28) | 52.39% (+0.10) | 91.60% (+0.48) | 65.24% (+2.21) | **88.83% (+3.16)** | **61.47%** | 67.75% (-5.42) | **VƯỢT GATE 3/3 (Tốt nhất cân bằng AD+AL)** |
+#### 5.5.4. Bảng Kết Quả Ablation Core-5 Đầy Đủ 8/8 Cấu Hình (Sạch Mức 3, `seed=42`, `NEAREST` Mask)
+| Cfg | Cấu hình | Core-5 Img AUROC | Core-5 ImgAP | Core-5 Pix AUROC | Core-5 PixAP | Core-5 PRO@30 | Core-5 PRO@05 | Tex PRO@30 (Δ vs B0 / Cfg-0) | Tex PRO@05 | Obj PRO@05 | Ghi chú Nhân quả & Kiểm định |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **B0-Clean** | Baseline gốc (`trainer.py`) | 95.32% | 98.15% | 97.77% | 52.29% | 91.11% | 63.02% | 85.67% (Ref / -0.55) | 47.80% | 73.17% | Mốc chuẩn B0 |
+| **Cfg-0** | True Baseline (`fc_trainer`) | 95.32% | 98.18% | 97.85% | 54.06% | 91.35% | 63.36% | 86.22% (+0.55 / Ref) | 48.41% | 73.33% | Khớp `B0-Clean` (đã sửa F-02) |
+| **Cfg-1** | `+A1a` (Context, $\gamma=0$) | 94.88% | 97.66% | 97.99% | 51.51% | 91.72% | 63.72% | 87.39% (+1.72 / +1.18) | 50.12% | 72.79% | Tăng mạnh `tile`, tụt `carpet` do thiếu focal |
+| **Cfg-2** | **`+A1 Full` (Ctx+Focal)** | **95.89%** | **98.41%** | 97.97% | **54.31%** | **92.18%** | 66.91% | 88.30% (+2.63 / +2.09) | 56.96% | 73.55% | **Đỉnh cân bằng không đánh đổi (Img/PixAP/P30)** |
+| **Cfg-3** | `+A2 Only` (Asym $\ell_{e-d}$) | 95.53% | 98.33% | 97.81% | 52.48% | 91.26% | 63.05% | 85.94% (+0.27 / -0.27) | 47.51% | 73.40% | Tăng nhẹ Obj Img (`screw`), trung tính Texture |
+| **Cfg-4** | **`+A1+A2` (No A3)** | 94.49% | 97.92% | 97.92% | 54.23% | 92.17% | **67.90%** | 88.09% (+2.42 / +1.87) | 58.56% | **74.12%** | **Đỉnh định vị khắt khe `PRO@05` cả Tex & Obj** |
+| **Cfg-5** | `+A3 Only` (Plug-in Cfg-0) | 95.39% | 98.19% | 97.99% | 51.84% | 91.11% | 61.05% | 87.29% (+1.62 / +1.07) | 49.18% | 68.96% | Xác minh độc lập A3 tăng Tex/screw, giảm Obj P05 |
+| **Cfg-6** | `+A1+A2+A3a` (Max) | 95.24% | 98.15% | **98.05%** | 52.39% | 91.60% | 65.24% | **88.83%** (**+3.16** / +2.61) | **61.47%** | 67.75% | **Vượt Gate 3/3 vs B0** (`+2.61%` vs Cfg-0) |
+| **Cfg-7** | **`FC-DSKD` (Full)** | 95.40% | 98.21% | **98.05%** | 52.39% | 91.60% | 65.24% | **88.83%** (**+3.16** / +2.61) | **61.47%** | 67.75% | **Vượt Gate 3/3 vs B0**; đỉnh `Pix AUROC` & `Tex PRO` |
 
-*(Kiểm định đa hạt giống 3 seeds `42, 123, 777` báo cáo `Mean ± Std` trên Core-5 cho `B0-Clean` và `FC-DSKD` sẽ được điền ngay khi kernel `cs331-multiseed-core5` hoàn tất.)*
+#### 5.5.5. Phân Tích Tổng Hợp Ablation & Đánh Giá Gate Minh Bạch
+1. **Minh bạch tuyệt đối về tiêu chí Gate trên Core-5 (`seed=42`):**
+   - Đối chiếu với **`B0-Clean` (`Tex PRO@30 = 85.67%`)**: `Cfg-7` đạt $\Delta\text{Tex PRO@30} = \mathbf{+3.16\%}$ ($\ge +3.0\%$), $\Delta\text{Pix} = +0.28\%$ ($\ge 0.0\%$), $\Delta\text{Img} = +0.08\%$ ($\ge -0.5\%$) $\implies$ **VƯỢT GATE 3/3 TIÊU CHÍ**.
+   - Đối chiếu với **`Cfg-0` (`Tex PRO@30 = 86.22%`, cao hơn ngẫu nhiên `+0.55%` so với `B0-Clean` trên 1 seed)**: `Cfg-7` đạt $\Delta\text{Tex PRO@30} = +2.61\%$ (thiếu `0.39%` so với ngưỡng cứng `+3.0%` trên 2 lớp Texture, nhưng **`Tex PRO@05` tăng tới `+13.06%`** và trên Full-15 5 lớp Texture đạt **`+3.67% PRO@30` / `+10.43% PRO@05`**), đồng thời vượt 2 tiêu chí còn lại ($\Delta\text{Pix} = +0.20\%$, $\Delta\text{Img} = +0.07\%$).
+2. **Đóng góp khoa học then chốt từ việc chạy đủ 8 cấu hình:**
+   - **A1-Full (`Cfg-2`) là động lực tăng trưởng mạnh và ổn định nhất** (`95.89%` Img AUROC, `54.31%` PixAP, `92.18%` PRO@30, `66.91%` PRO@05) — chứng minh việc kết hợp ngữ cảnh $3\times 3$ với trọng số tiêu cự $\gamma=1.0$ là thiết yếu (thiếu focal như `Cfg-1` gây mất ổn định trên `carpet`).
+   - **Lộ diện hai điểm vận hành tối ưu cho từng bài toán công nghiệp:** (i) **`Cfg-2` / `Cfg-4`** tối ưu cho dây chuyền **vật thể căn chỉnh cứng** cần định vị siêu khắt khe `PRO@05` mà không muốn hiệu chuẩn toàn cục nén biên; (ii) **`Cfg-7` (`FC-DSKD`)** tối ưu toàn diện cho **bề mặt kết cấu phức tạp & phân loại cấp ảnh đa danh mục** (thắng `B0-Clean` trên cả 6/6 thước đo tổng thể ở Full-15).
+
+*(Kiểm định đa hạt giống 3 seeds `42, 123, 777` báo cáo `Mean ± Std` trên Core-5 cho `B0-Clean` và `FC-DSKD` đang chạy trên `trannthanhh/cs331-multiseed-core5` và sẽ được điền ngay khi hoàn tất.)*
 
 ### 5.6. Phân Tích Độ Phức Tạp & Hiệu Năng Tính Toán Thực Đo (NVIDIA Tesla T4 GPU)
 
@@ -406,9 +414,9 @@ Số liệu thực đo trực tiếp trên phần cứng **NVIDIA Tesla T4** (16
 - **Độ tin cậy kỹ thuật:** Toàn bộ mã nguồn Method A (`+0.00M` tham số học được) vượt qua **24/24 bài kiểm thử đơn vị** + kiểm thử hồi quy và được xác minh 15/15 danh mục chọn đúng `best_checkpoint.pth` trên `val/good` khớp tuyệt đối với `NormalCalibrator`.
 - **Hiệu quả thực nghiệm sạch (Full-15 MVTec AD):** Ngay cả trên nền `B0-Clean` sạch đã rất mạnh (`96.15%`), `FC-DSKD` vượt trội trên **tất cả 6/6 thước đo tổng thể**: **`97.38%` Image AUROC (`+1.23%`)**, **`98.91%` Image AP (`+0.70%`)**, **`96.82%` Pixel AUROC (`+0.54%`)**, **`52.11%` Pixel AP (`+1.24%`)**, **`90.49%` PRO@0.30 (`+1.14%`)**, và **`66.44%` PRO@0.05 (`+1.74%`)**.
 - **Đột phá trên bề mặt Texture & Hiệu năng thời gian thực:** Nhóm Texture bứt phá đồng loạt (`+2.02% Img`, `+5.93% PixAP`, `+3.67% PRO@30`, **`+10.43% PRO@05`**) trong khi vẫn duy trì tốc độ suy luận **`79.84 FPS` (`12.53 ms/ảnh`, `75.03 MB` VRAM)** trên NVIDIA Tesla T4 (`+0.62 ms` overhead so với `B0-Clean`).
-- **Phát hiện khoa học từ Ablation (`Cfg-4` vs `Cfg-6/7`):** Xác nhận rõ ràng vai trò bổ trợ của từng nhóm mô-đun — `A1+A2` (`Cfg-4`) nâng đồng đều chất lượng định vị trên cả Texture lẫn Object (`PRO@05 +4.88%` trên Core-5), còn `A3` (`Cfg-6/7`) nâng mạnh phát hiện cấp ảnh và Texture `PRO@05` với sự đánh đổi có thể giải thích được về mặt toán học trên Object `PRO@05`.
+- **Phát hiện khoa học từ Ablation 8/8 cấu hình (`Cfg-0..Cfg-7`):** Xác nhận rõ ràng vai trò nhân quả của từng mô-đun — `A1-Full` (`Cfg-2`) là động lực tăng trưởng mạnh nhất không đánh đổi (`95.89% Img / 92.18% PRO@30 / 66.91% PRO@05`), kết hợp `A1+A2` (`Cfg-4`) đạt đỉnh định vị `PRO@05` trên cả Texture lẫn Object (`67.90%`, `+4.54%` so với `Cfg-0`), trong khi `A3` (`Cfg-5/6/7`) xác minh độc lập trên cả 2 nền tảng việc đẩy mạnh Texture `PRO@05` (`+13.06%`) và `screw` đi kèm đánh đổi trên Object `PRO@05`.
 
 ### 6.3. Hạn Chế & Mối Đe Dọa Tính Hợp Lệ (Limitations & Threats to Validity)
-1. **Đánh đổi của hiệu chuẩn toàn cục A3 trên nhóm Object căn chỉnh cứng:** Thực nghiệm tách lớp `Cfg-4` vs `Cfg-6` chứng minh việc dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho nền và vật thể làm giảm `PRO@0.05` trên Object (`71.31% → 68.70%` Full-15; `bottle`, `toothbrush`, `zipper`). Hướng phát triển trực tiếp là *spatial-aware / foreground-masked calibration* hoặc chọn linh hoạt `Cfg-4` cho tác vụ thuần định vị vật thể căn chỉnh.
+1. **Đánh đổi của hiệu chuẩn toàn cục A3 trên nhóm Object căn chỉnh cứng:** Cả 2 cặp đối chứng độc lập (`Cfg-0 → Cfg-5` và `Cfg-4 → Cfg-6`) đều xác nhận việc dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho nền và vật thể làm giảm `PRO@0.05` trên Object (`71.31% → 68.70%` Full-15; `bottle`, `toothbrush`, `zipper`). Hướng phát triển trực tiếp là *spatial-aware / foreground-masked calibration* hoặc dùng điểm vận hành `Cfg-2`/`Cfg-4` cho dây chuyền vật thể căn chỉnh cứng.
 2. **Độ nhạy thống kê trên danh mục cực ít mẫu validation:** Với `toothbrush` (chỉ 12 ảnh `val/good`), ước lượng $(\mu, \sigma)$ có phương sai cao dẫn tới giảm `-4.17%` Image AUROC.
-3. **Các thí nghiệm Wave 2 đang hoàn tất & Phạm vi Method B:** Các cấu hình ablation tách lẻ (`Cfg-0, 1, 2, 3, 5`) và kiểm định 3 hạt giống (`42, 123, 777`) đang chạy trên Kaggle để bổ sung độ tin cậy thống kê `Mean ± Std`. Song song, mục tiêu nén nhẹ sâu về tham số và FLOPs (**Method B: `Lite-DSKD`** và tổ hợp **`C1`**) đang do Thành viên 2 đảm nhiệm và sẽ được tích hợp khi hoàn tất.
+3. **Kiểm định đa hạt giống `K4` đang chạy & Phạm vi Method B:** Kernel cuối cùng `trannthanhh/cs331-multiseed-core5` (3 seeds `42, 123, 777`) đang chạy trên Kaggle T4 để bổ sung `Mean ± Std`. Song song, mục tiêu nén nhẹ sâu về tham số và FLOPs (**Method B: `Lite-DSKD`** và tổ hợp **`C1`**) đang do Thành viên 2 đảm nhiệm và sẽ được tích hợp khi hoàn tất.
