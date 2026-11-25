@@ -23,12 +23,12 @@ Establish a clean, reproducible research foundation to study and improve lightwe
 2. Dataset
 3. Theoretical Background
 4. Methods (`B0-Clean` & Method A `FC-DSKD` Complete; Method B `Lite-DSKD` In Progress)
-5. Experiments (Clean Full-15 & T4 Profiling Complete; Wave 2 Ablations/Multi-Seed Running)
+5. Experiments (Clean Full-15, T4 Profiling, 8/8 Ablation & 3-Seed `Mean ± Std` Complete)
 6. Conclusion
 
 ## Current Project Status
-- **Reference Baseline (`B0-Clean`):** Verified clean Full-15 MVTec AD (`seed=42`, `NEAREST` mask, 15/15 val-only checkpoint): **`96.15%` Image AUROC / `96.28%` Pixel AUROC / `89.35%` PRO@0.30 / `64.70%` PRO@0.05**. Exact cost: **`12.549M` params (`9.766M` trainable), `13.787G` FLOPs (`6.893G` MACs), `11.90 ms` (`84.00 FPS`, `73.97 MB` VRAM)** on Tesla T4 (`bs=1`).
-- **Improvement Method A (`FC-DSKD` — Student 1):** Verified clean Full-15 MVTec AD (`+0.00M` extra learnable parameters): **`97.38%` Image AUROC (`+1.23%`) / `96.82%` Pixel AUROC (`+0.54%`) / `90.49%` PRO@0.30 (`+1.14%`) / `66.44%` PRO@0.05 (`+1.74%`)**, with **`+10.43%` Texture PRO@0.05**, at **`12.53 ms` (`79.84 FPS`, `75.03 MB` VRAM)** on Tesla T4 (`bs=1`). Full 8/8 Core-5 Ablation (`Cfg-0..Cfg-7`) and 5/5 real MVTec AD figures completed; 3-seed multi-seed run (`K4`) currently running on Kaggle T4.
+- **Reference Baseline (`B0-Clean`):** Verified clean Full-15 MVTec AD (`seed=42`, `NEAREST` mask, 15/15 val-only checkpoint): **`96.15%` Image AUROC / `96.28%` Pixel AUROC / `89.35%` PRO@0.30 / `64.70%` PRO@0.05**. Core-5 3-seed (`42, 123, 777`): **`93.77±1.48%` Img / `97.04±1.38%` Pix / `88.43±5.07%` PRO@30**. Exact cost: **`12.549M` params (`9.766M` trainable), `13.787G` FLOPs (`6.893G` MACs), `11.90 ms` (`84.00 FPS`, `73.97 MB` VRAM)** on Tesla T4 (`bs=1`).
+- **Improvement Method A (`FC-DSKD` — Student 1):** Verified clean Full-15 MVTec AD (`+0.00M` extra learnable parameters): **`97.38%` Image AUROC (`+1.23%`) / `96.82%` Pixel AUROC (`+0.54%`) / `90.49%` PRO@0.30 (`+1.14%`) / `66.44%` PRO@0.05 (`+1.74%`)**, with **`+10.43%` Texture PRO@0.05**, at **`12.53 ms` (`79.84 FPS`, `75.03 MB` VRAM)** on Tesla T4 (`bs=1`). Core-5 3-seed (`42, 123, 777`): **`95.09±0.33%` Img / `98.02±0.02%` Pix / `91.39±0.18%` PRO@30 / `64.57±0.86%` PRO@05** (up to **28–69× lower std**, **`+9.41%` Texture PRO@30** vs `B0-Clean`). Full 8/8 Core-5 Ablation (`Cfg-0..Cfg-7`) and 5/5 real MVTec AD figures in `docs/figures/` completed (70/70 clean training runs verified).
 - **Improvement Method B (`Lite-DSKD` — Student 2):** `IN PROGRESS` (specification in `docs/research/method_b_proposal.md`; implementation and experiments owned by Student 2).
 - **Combined Method (`C1: FC-Lite-DSKD`):** `PENDING` (awaits completion of Method B).
 - **Unit & Regression Tests:** **24/24 unit tests + baseline sanity test PASS** (`python -m unittest discover -s tests -v`).

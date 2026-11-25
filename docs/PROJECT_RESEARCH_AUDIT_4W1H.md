@@ -3,38 +3,34 @@
 > **Đề tài:** *Knowledge Distillation-Based Lightweight Industrial Anomaly Detection* (Phát hiện Bất thường Công nghiệp Nhẹ dựa trên Chưng cất Tri thức)  
 > **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* — Liyi Yao & Shaobing Gao (`arXiv:2402.00448v1`, 01/02/2024; tệp PDF cục bộ: [2402.00448v1.pdf](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/papers/2402.00448v1.pdf))  
 > **Bộ dữ liệu chuẩn (Benchmark):** MVTec Anomaly Detection (MVTec AD — 15 danh mục: 5 Texture + 10 Object)  
-> **Ngày kiểm toán độc lập ban đầu:** `2026-11-24` | **Cập nhật xác minh tái thực nghiệm sạch Mức 3 (`K1`, `K2`, `K3`, `K5` hoàn tất; `K4` đang chạy):** `2026-11-25`  
-> **Trạng thái kho mã nguồn kiểm toán:** Nhánh `main`, đã áp dụng trọn bộ bản vá kiểm toán + tích hợp kết quả sạch Full-15 (`K1`, `K2`), Ablation đủ 8/8 cấu hình (`K3`) và 5/5 hình thật (`K5`); chưa `git push`.  
+> **Ngày kiểm toán độc lập ban đầu:** `2026-11-24` | **Cập nhật xác minh hoàn tất trọn vẹn 5/5 kernel Mức 3 (`K1–K5`):** `2026-11-25`  
+> **Trạng thái kho mã nguồn kiểm toán:** Nhánh `main`, đã áp dụng trọn bộ bản vá kiểm toán + tích hợp kết quả sạch Full-15 (`K1`, `K2`), Ablation 8/8 cấu hình (`K3`), kiểm định đa hạt giống 3 seeds (`K4`), GPU Profiling T4 và 5/5 hình thật MVTec AD (`K5`); chưa `git push`.  
 > **Nguyên tắc kiểm toán:** Mọi nhận định, con số, phương trình và trạng thái hoàn thành trong báo cáo này đều được xác minh trực tiếp từ mã nguồn, lịch sử Git, tệp PDF bài báo gốc, tệp JSON/CSV kết quả, tệp `training_summary.json`, `calibration_stats.json` và các kho lưu trữ `.zip` thực tế trong workspace. Tuyệt đối không suy đoán, không che giấu kết quả âm tính và không phân loại phần việc chưa hoàn thành là đã hoàn thành.
 
 ---
 
 > [!IMPORTANT]
-> ## CẬP NHẬT XÁC MINH SAU TÁI THỰC NGHIỆM SẠCH MỨC 3 — `K1, K2, K3, K5` HOÀN TẤT (`2026-11-25`)
+> ## CẬP NHẬT XÁC MINH HOÀN TẤT TRỌN VẸN 5/5 KERNEL SẠCH MỨC 3 (`K1–K5`, `2026-11-25`)
 >
-> Sau khi người dùng phê duyệt kế hoạch Mức 3 (sửa mask resize sang `InterpolationMode.NEAREST`, tái chạy sạch Full-15 + Ablation 8 cấu hình + Multi-seed + GPU Profiling + Hình MVTec AD thật trên Kaggle GPU; giữ nguyên ranh giới không đụng vào phần Method B của Thành viên 2), **4/5 kernel (`K1`, `K2`, `K3`, `K5`) đã hoàn tất và được kiểm toán chéo 100% từ JSON gốc (50/50 lượt huấn luyện xác minh chọn checkpoint thuần trên `val/good`)**; kernel cuối **`K4` (`trannthanhh/cs331-multiseed-core5`) đang chạy (`RUNNING`) trên Kaggle Tesla T4**:
+> Sau khi người dùng phê duyệt kế hoạch Mức 3 (sửa mask resize sang `InterpolationMode.NEAREST`, tái chạy sạch Full-15 + Ablation 8 cấu hình + Multi-seed 3 hạt giống + GPU Profiling + Hình MVTec AD thật trên Kaggle GPU; giữ nguyên ranh giới không đụng vào phần Method B của Thành viên 2), **trọn vẹn 5/5 kernel (`K1`, `K2`, `K3`, `K4`, `K5`) đã hoàn tất 100% và được kiểm toán chéo trực tiếp từ JSON gốc (70/70 lượt huấn luyện xác minh chọn checkpoint thuần trên `val/good`)**:
 >
 > | Hạng mục Kiểm toán | Trạng thái (`2026-11-25`) | Bằng chứng xác minh trực tiếp |
 > | :--- | :---: | :--- |
-> | **F-01** (Val-only checkpoint + Calibration khớp `best_checkpoint.pth`) | **ĐÃ KHẮC PHỤC & XÁC MINH 50/50 RUNS** | 15/15 `B0-Clean` (`K1`), 15/15 `FC-DSKD` (`K2`), và 20/20 `Cfg-0..3` (`K3`) đều có `160 None + 40 Val epochs`, `best_val_loss == min(val_loss_total)` khớp tuyệt đối. `B0-Clean` tăng `+2.71%` Img AUROC (`93.44% -> 96.15%`). |
+> | **F-01** (Val-only checkpoint + Calibration khớp `best_checkpoint.pth`) | **ĐÃ KHẮC PHỤC & XÁC MINH 70/70 RUNS** | 15/15 `B0-Clean` (`K1`), 15/15 `FC-DSKD` (`K2`), 20/20 `Cfg-0..3` (`K3`), và 20/20 Multi-seed `123/777` (`K4`) đều có `160 None + 40 Val epochs`, `best_val_loss == min(val_loss_total)` khớp tuyệt đối. |
 > | **F-02** (Lỗi đánh giá `Cfg-0` & cờ Ablation) | **ĐÃ KHẮC PHỤC & XÁC MINH 100%** | `Cfg-0 (True Baseline)` trong `K3` đạt **`95.32%` Img / `97.85%` Pix / `91.35%` PRO@30**, khớp hoàn hảo với `B0-Clean` (`95.32%` Img / `97.77%` Pix / `91.11%` PRO@30). |
-> | **F-03** (5 ảnh giả lập trong `docs/figures/`) | **ĐÃ THAY THẾ 100% BẰNG ẢNH THẬT** | `trannthanhh/cs331-real-visuals` (`K5`) đã sinh 10 ảnh MVTec AD thật; 5 hình trong `docs/figures/` đã được thay bằng heatmap `B0-Clean vs FC-DSKD`, phân rã $M_{t-e}/M_{t-d}/M_{\text{fuse}}$, và đường cong 200 epochs thật (kiểm tra thị giác 5/5 đạt chuẩn). |
+> | **F-03** (5 ảnh giả lập trong `docs/figures/`) | **ĐÃ THAY THẾ 100% BẰNG ẢNH THẬT** | `trannthanhh/cs331-real-visuals` (`K5`) sinh 10 ảnh MVTec AD thật; 5 hình trong `docs/figures/` đã được thay bằng heatmap `B0-Clean vs FC-DSKD`, phân rã $M_{t-e}/M_{t-d}/M_{\text{fuse}}$, và đường cong 200 epochs thật (kiểm tra thị giác 5/5 đạt chuẩn). |
 > | **F-04** (Sai lệch `carpet` & thiếu 14 JSON B0) | **ĐÃ KHẮC PHỤC 100%** | `results/baseline_b0_clean/` có đủ 15/15 JSON/CSV + 15/15 `training_history.json` từ cùng 1 phiên sạch (`carpet` = `97.99% Img / 98.55% Pix / 93.32% PRO@30 / 70.29% PRO@05`). |
-> | **F-05** (Ablation `Cfg-0..7` & 3 seeds) | **ABLATION 8/8 HOÀN TẤT — `K4` 3 SEEDS ĐANG CHẠY** | Đã hoàn tất trọn bộ **`Cfg-0..Cfg-7`** trên Core-5 (`K3` + `K2`) với quy kết nhân quả đầy đủ từng mô-đun (`A1a`, `A1-Full`, `A2`, `A1+A2`, `A3-Only`, `Cfg-6`, `Cfg-7`); kernel 3 seeds `trannthanhh/cs331-multiseed-core5` (`K4`) đang `RUNNING`. |
-> | **F-06** (`evaluate_fc_dskd.py` crash sinh ảnh) | **ĐÃ KHẮC PHỤC 100%** | 50/50 ảnh `*_qualitative_comparison.png` của `K2` và `K3` sinh thành công, không crash. |
-> | **F-07 & F-09 & F-13** (Báo cáo, `PRO@0.05`, FLOPs `13.787G`, README) | **ĐÃ CẬP NHẬT ĐỒNG BỘ** | `docs/CS331_RESEARCH_REPORT.md` & 2 tệp `README.md` đã cập nhật đủ 6 thước đo, trọn bảng Ablation 8/8, FLOPs `13.787G`, ảnh thật và ghi chú đồng bộ `NEAREST` cho Thành viên 2. |
+> | **F-05** (Ablation `Cfg-0..7` & 3 seeds) | **ĐÃ HOÀN TẤT 100% (8/8 ABLATION + 3 SEEDS)** | Trọn bộ `Cfg-0..Cfg-7` trên Core-5 (`K3` + `K2`) & kiểm định 3 hạt giống `42, 123, 777` (`K4` + `K1/K2`) xác minh `FC-DSKD` đạt `95.09±0.33%` Img / `98.02±0.02%` Pix / `91.39±0.18%` PRO@30 — **giảm độ lệch chuẩn tới 28–69 lần** so với `B0-Clean` (`93.77±1.48%` Img / `97.04±1.38%` Pix / `88.43±5.07%` PRO@30). |
+> | **F-06** (`evaluate_fc_dskd.py` crash sinh ảnh) | **ĐÃ KHẮC PHỤC 100%** | Toàn bộ ảnh `*_qualitative_comparison.png` của `K2`, `K3`, `K4` sinh thành công, không crash. |
+> | **F-07 & F-09 & F-13** (Báo cáo, `PRO@0.05`, FLOPs `13.787G`, README) | **ĐÃ CẬP NHẬT ĐỒNG BỘ** | `docs/CS331_RESEARCH_REPORT.md` & `README.md` đã cập nhật đủ 6 thước đo, trọn bảng Ablation 8/8, bảng 3-seed `Mean ± Std`, FLOPs `13.787G`, ảnh thật và ghi chú đồng bộ `NEAREST` cho Thành viên 2. |
 > | **F-10** (Profiling thực tế trên Tesla T4 GPU) | **ĐÃ ĐO THỰC TẾ 100%** | `results/baseline_b0_clean/gpu_profiling.json`: `12.549M` params, `13.787G` FLOPs, `B0-Clean`: `11.90 ms (84.00 FPS, 73.97 MB)`, `FC-DSKD`: `12.53 ms (79.84 FPS, 75.03 MB)` tại `bs=1` (`+0.62 ms` overhead!), `154.90 FPS` tại `bs=16`, Train Peak VRAM `1,333.06 MB`. |
 > | **F-11** (Mask resize `NEAREST`) | **ĐÃ THỐNG NHẤT & ÁP DỤNG** | `mvtec.py` dùng `InterpolationMode.NEAREST` (+ unit test); đã ghi chú bắt buộc đồng bộ cho Thành viên 2 trước khi merge. |
 > | **F-08** (Method B `Lite-DSKD` & `C1`) | **THUỘC PHẠM VI THÀNH VIÊN 2** | Giữ nguyên ranh giới phân công, không tự ý cài đặt hay tạo số liệu giả. |
 >
-> **Kết quả định lượng sạch Mức 3 (Full-15 & Core-5 8/8 Ablation, `seed=42`, `NEAREST`, Val-Only Checkpoint):**
-> - **Overall Full-15 (`B0-Clean` → `FC-DSKD Cfg-7`):** Image AUROC **`96.15% → 97.38% (+1.23%)`**, Image AP **`98.22% → 98.91% (+0.70%)`**, Pixel AUROC **`96.28% → 96.82% (+0.54%)`**, Pixel AP **`50.87% → 52.11% (+1.24%)`**, PRO@0.30 **`89.35% → 90.49% (+1.14%)`**, PRO@0.05 **`64.70% → 66.44% (+1.74%)`** (*thắng trên 6/6 thước đo tổng thể*; Texture PRO@0.05 tăng **`+10.43%`**).
-> - **Phát hiện nhân quả trọn vẹn từ Core-5 Ablation (`Cfg-0..Cfg-7`):**
->   1. `Cfg-0 (True Baseline)` = `95.32% Img / 97.85% Pix / 91.35% PRO@30 / 63.36% PRO@05` (khớp `B0-Clean`).
->   2. `Cfg-1 (+A1a, γ=0)` tăng `tile` mạnh (`PRO@05 +16.87%`) nhưng tụt `carpet`; kích hoạt focal `γ=1.0` ở **`Cfg-2 (+A1 Full)`** đạt **đỉnh cân bằng không đánh đổi** (**`95.89% Img / 54.31% PixAP / 92.18% PRO@30 / 66.91% PRO@05`**).
->   3. `Cfg-3 (+A2 Only)` tăng nhẹ Object `Img AUROC (+0.76%)`, trung tính Texture; nhưng kết hợp **`Cfg-4 (+A1+A2)`** đẩy `PRO@05` lên **đỉnh cao nhất `67.90%` (`+4.54%`)** trên cả Texture (`58.56%`) lẫn Object (`74.12%`).
->   4. **`Cfg-5 (+A3 Only Plug-in)`** tái lập độc lập tác động của A3 trên `Cfg-0` (`Tex PRO@30 +1.07%`, `screw Img +5.25%`, `Obj PRO@05 -4.37%`), chứng minh nhân quả 100% rằng đánh đổi Object `PRO@05` xuất phát từ chuẩn hóa Z-score toàn cục của A3.
->   5. **`Cfg-7 (Full FC-DSKD)`** đạt đỉnh Core-5 `Pix AUROC (98.05%)` và `Texture PRO (88.83% PRO@30, 61.47% PRO@05)` — **vượt Gate 3/3 so với `B0-Clean` (`+3.16% Tex PRO@30`)** và đạt `+2.61% Tex PRO@30` (`+13.06% Tex PRO@05`) so với `Cfg-0`.
+> **Tổng kết định lượng sạch Mức 3 (`K1–K4`, `NEAREST`, Val-Only Checkpoint):**
+> - **Overall Full-15 (`B0-Clean` → `FC-DSKD Cfg-7`, `seed=42`):** Image AUROC **`96.15% → 97.38% (+1.23%)`**, Image AP **`98.22% → 98.91% (+0.70%)`**, Pixel AUROC **`96.28% → 96.82% (+0.54%)`**, Pixel AP **`50.87% → 52.11% (+1.24%)`**, PRO@0.30 **`89.35% → 90.49% (+1.14%)`**, PRO@0.05 **`64.70% → 66.44% (+1.74%)`** (*thắng trên 6/6 thước đo tổng thể*; Texture PRO@0.05 tăng **`+10.43%`**).
+> - **3-Seed Core-5 (`seeds 42, 123, 777`):** `B0-Clean` bị suy sụp nặng ở `seed=777` trên Texture (`carpet PRO@05 = 14.29%`, `tile PRO@05 = 6.05%`), cho `93.77±1.48%` Img / `97.04±1.38%` Pix / `88.43±5.07%` PRO@30 / `58.49±9.49%` PRO@05 (Texture PRO@30: `78.95±12.54%`). Ngược lại **`FC-DSKD` cực kỳ ổn định trên cả 3 seeds**: **`95.09±0.33%` Img (`+1.32%`)**, **`98.02±0.02%` Pix (`+0.98%`)**, **`91.39±0.18%` PRO@30 (`+2.95%`, giảm std 28 lần)**, **`64.57±0.86%` PRO@05 (`+6.07%`)**, và trên Texture PRO@30 đạt **`88.36±0.41%` (`+9.41%`, giảm std 30 lần, vượt Gate `+3.0%` hơn 3 lần)**.
+> - **Phát hiện nhân quả trọn vẹn từ Core-5 Ablation (`Cfg-0..Cfg-7`):** **`Cfg-2 (+A1 Full)`** đạt đỉnh cân bằng không đánh đổi (`95.89% Img / 54.31% PixAP / 92.18% PRO@30 / 66.91% PRO@05`); **`Cfg-4 (+A1+A2)`** đạt đỉnh `PRO@05` (`67.90%`, tốt nhất trên cả Texture `58.56%` lẫn Object `74.12%`); **`Cfg-5 (+A3 Only)`** tái lập độc lập tác động của A3 trên `Cfg-0`; còn **`Cfg-7 (Full FC-DSKD)`** tối ưu đồng thời Texture PRO (`88.83% PRO@30`, `61.47% PRO@05`), `Pix AUROC (98.05%)` và ổn định đa hạt giống.
 >
 > *(Lưu ý: Các bảng chi tiết lịch sử bên dưới trong Phần I–V giữ nguyên dấu vết kiểm toán ban đầu ngày `2026-11-24` để đảm bảo tính minh bạch lịch sử trước–sau kiểm toán; số liệu báo cáo chính thức nằm tại [CS331_RESEARCH_REPORT.md](file:///c:/Users/Administrator/Desktop/workspace/CS331-Anomaly-Detection/cs331-knowledge-distillation-lightweight-industrial-anomaly-detection/docs/CS331_RESEARCH_REPORT.md).)*
 
@@ -491,10 +487,10 @@ Nguyên nhân: `DataLoader(shuffle=True, num_workers=2)` chưa gán `generator` 
 4. **Phối hợp với Thành viên 2:** Chốt mốc hoàn thành mã nguồn và thực nghiệm Method B (`Lite-DSKD`) và tổ hợp `C1`.
 
 ### 2.3. Đánh giá Mức độ Sẵn sàng Nộp Báo cáo (Readiness Assessment)
-- **Hiện trạng sau Kiểm toán ban đầu (`2026-11-24`):** Từng ở mức `CHƯA SẴN SÀNG NỘP NGAY` do 4 lỗi Critical (`F-01`–`F-04`), thiếu Profiling T4 và ảnh thật.
-- **Hiện trạng sau Wave 1 + K5 Real Visuals (`2026-11-25`):**
-  - **Phần Baseline `B0-Clean` & Method A (`FC-DSKD` — Thành viên 1):** **`SẴN SÀNG CAO (NEAR-FINAL — ĐÃ GIẢI QUYẾT 4/4 LỖI CRITICAL)`** — đã hoàn tất Full-15 sạch 100% (30/30 runs val-only checkpoint), GPU Profiling Tesla T4 thực tế, 5/5 hình thật MVTec AD thay thế ảnh giả lập, và bằng chứng nhân quả `Cfg-4 vs Cfg-6/7`. Chỉ còn chờ hoàn tất Wave 2 (`K3` cho `Cfg-0,1,2,3,5` và `K4` cho 3 seeds `Mean ± Std`) để đạt mức hoàn hảo 100% về độ vững thống kê.
-  - **Toàn bộ Đồ án (2 thành viên):** Chờ Thành viên 2 hoàn tất **Method B (`Lite-DSKD`)** (đồng bộ quy ước `NEAREST` mask) và hợp nhất **`C1`** trước khi chốt bản nộp cuối cùng.
+- **Hiện trạng sau Kiểm toán ban đầu (`2026-11-24`):** Từng ở mức `CHƯA SẴN SÀNG NỘP NGAY` do 4 lỗi Critical (`F-01`–`F-04`), thiếu Profiling T4, thiếu Ablation `Cfg-1..6`, thiếu Multi-seed và ảnh giả lập.
+- **Hiện trạng sau khi hoàn tất 5/5 Kernel Mức 3 (`K1–K5`, `2026-11-25`):**
+  - **Phần Baseline `B0-Clean` & Method A (`FC-DSKD` — Thành viên 1):** **`HOÀN TẤT & SẴN SÀNG BẢO VỆ (100% AUDIT-VERIFIED)`** — đã hoàn tất 70/70 lượt huấn luyện sạch 100% val-only checkpoint (`Full-15 B0-Clean` + `Full-15 FC-DSKD` + `Ablation 8/8 Cfg-0..Cfg-7` + `3-Seed Mean ± Std`), GPU Profiling Tesla T4 thực tế (`79.84 FPS`), và 5/5 hình thật MVTec AD thay thế hoàn toàn ảnh giả lập.
+  - **Toàn bộ Đồ án (2 thành viên):** Chờ Thành viên 2 hoàn tất **Method B (`Lite-DSKD`)** (đồng bộ quy ước `NEAREST` mask) và hợp nhất **`C1`** trước khi chốt bản nộp cuối cùng cho cả nhóm.
 
 ---
 
