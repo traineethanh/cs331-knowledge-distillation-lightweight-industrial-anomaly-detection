@@ -7,6 +7,13 @@ from src.anomaly_detection.models.dskd import (
     ResNet18FeatureExtractor,
     l2_normalize_features,
 )
+from src.anomaly_detection.models.lite_dskd import (
+    ChannelProjectionHead,
+    LiteDFE,
+    LiteDSKDModel,
+    SlimResNet18Encoder,
+    SlimReversedResNet18Decoder,
+)
 
 __all__ = [
     "DSKDModel",
@@ -14,4 +21,9 @@ __all__ = [
     "ReversedResNet18Decoder",
     "ResNet18FeatureExtractor",
     "l2_normalize_features",
+    "ChannelProjectionHead",
+    "LiteDFE",
+    "LiteDSKDModel",
+    "SlimResNet18Encoder",
+    "SlimReversedResNet18Decoder",
 ]
