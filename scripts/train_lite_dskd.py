@@ -19,7 +19,9 @@ from torch.utils.data import DataLoader
 
 from src.anomaly_detection.data.mvtec import MVTecTrainDataset, build_image_transform
 from src.anomaly_detection.losses.dskd_loss import DSKDLoss
+from src.anomaly_detection.losses.fc_dskd_loss import FCDSKDLoss
 from src.anomaly_detection.models.lite_dskd import LiteDSKDModel
+from src.anomaly_detection.training.fc_trainer import FCDSKDTrainer
 from src.anomaly_detection.training.trainer import DSKDTrainer
 from src.anomaly_detection.utils.config import load_yaml_config
 from src.anomaly_detection.utils.seed import set_seed
@@ -41,6 +43,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=str, default=None, help="Compute device ('cuda' or 'cpu')")
     parser.add_argument("--output_dir", type=str, default=None, help="Directory to save checkpoints and logs")
     parser.add_argument("--seed", type=int, default=None, help="Random seed")
+    parser.add_argument("--use_fc_loss", action="store_true", help="Enable Method A FCDSKDLoss + calibration (C1)")
     return parser.parse_args()
 
 
@@ -148,17 +151,30 @@ def main() -> None:
         upsample_mode=upsample_mode,
     )
 
-    loss_fn = DSKDLoss(loss_lambda=loss_lambda, norm_variant=norm_variant)
-    trainer = DSKDTrainer(
-        model=model,
-        loss_fn=loss_fn,
-        learning_rate=learning_rate,
-        betas=betas,
-        weight_decay=weight_decay,
-        device=device,
-        checkpoint_dir=checkpoint_dir,
-        clip_grad_norm=clip_grad_norm,
-    )
+    if args.use_fc_loss:
+        loss_fn = FCDSKDLoss(loss_lambda=loss_lambda)
+        trainer = FCDSKDTrainer(
+            model=model,
+            loss_fn=loss_fn,
+            learning_rate=learning_rate,
+            betas=betas,
+            weight_decay=weight_decay,
+            device=device,
+            checkpoint_dir=checkpoint_dir,
+            clip_grad_norm=clip_grad_norm,
+        )
+    else:
+        loss_fn = DSKDLoss(loss_lambda=loss_lambda, norm_variant=norm_variant)
+        trainer = DSKDTrainer(
+            model=model,
+            loss_fn=loss_fn,
+            learning_rate=learning_rate,
+            betas=betas,
+            weight_decay=weight_decay,
+            device=device,
+            checkpoint_dir=checkpoint_dir,
+            clip_grad_norm=clip_grad_norm,
+        )
 
     results = trainer.fit(
         train_loader=train_loader,

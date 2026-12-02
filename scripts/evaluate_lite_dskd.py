@@ -23,6 +23,7 @@ from tqdm import tqdm
 from src.anomaly_detection.data.mvtec import MVTecTestDataset, build_image_transform, build_mask_transform
 from src.anomaly_detection.evaluation.metrics import compute_aupro, compute_auroc_and_ap
 from src.anomaly_detection.inference.anomaly_scorer import DSKDAnomalyScorer
+from src.anomaly_detection.inference.calibrated_scorer import FCDSKDAnomalyScorer, NormalCalibrator
 from src.anomaly_detection.models.lite_dskd import LiteDSKDModel
 from src.anomaly_detection.training.checkpoint import CheckpointManager
 from src.anomaly_detection.utils.config import load_yaml_config
@@ -40,6 +41,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch_size", type=int, default=16, help="Evaluation batch size")
     parser.add_argument("--device", type=str, default=None, help="Compute device ('cuda' or 'cpu')")
     parser.add_argument("--output_dir", type=str, default=None, help="Directory to save evaluation results")
+    parser.add_argument("--use_fc_loss", action="store_true", help="Evaluate using FCDSKDAnomalyScorer + calibration (C1)")
     return parser.parse_args()
 
 
@@ -101,12 +103,26 @@ def main() -> None:
         num_workers=2 if device.type == "cuda" else 0,
     )
 
-    scorer = DSKDAnomalyScorer(
-        img_size=img_size,
-        loss_lambda=loss_lambda,
-        gaussian_sigma=gaussian_sigma,
-        norm_variant=norm_variant,
-    )
+    if args.use_fc_loss:
+        calibrator = NormalCalibrator()
+        calib_file = Path(args.checkpoint).parent / "calibration_stats.json"
+        use_calib = calib_file.exists()
+        if use_calib:
+            calibrator.load(calib_file)
+        scorer = FCDSKDAnomalyScorer(
+            calibrator=calibrator,
+            img_size=img_size,
+            loss_lambda=loss_lambda,
+            gaussian_sigma=gaussian_sigma,
+            use_calibration=use_calib,
+        )
+    else:
+        scorer = DSKDAnomalyScorer(
+            img_size=img_size,
+            loss_lambda=loss_lambda,
+            gaussian_sigma=gaussian_sigma,
+            norm_variant=norm_variant,
+        )
 
     all_pred_maps, all_pred_scores, all_gt_masks, all_gt_labels = [], [], [], []
     for batch in tqdm(test_loader, desc=f"Evaluating {category}"):

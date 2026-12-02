@@ -51,6 +51,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output_dir", type=str, default="results/method_b_lite_dskd", help="Root results dir")
     parser.add_argument("--skip_existing", action="store_true", default=True, help="Skip if eval JSON exists")
     parser.add_argument("--no_skip_existing", dest="skip_existing", action="store_false", help="Force retrain")
+    parser.add_argument("--use_fc_loss", action="store_true", help="Enable C1 (FC-Lite-DSKD)")
     return parser.parse_args()
 
 
@@ -131,6 +132,8 @@ def main() -> None:
             "--device", args.device,
             "--output_dir", str(ckpt_root),
         ]
+        if args.use_fc_loss:
+            train_cmd.append("--use_fc_loss")
         subprocess.run(train_cmd, check=True)
 
         best_ckpt = ckpt_root / cat / "best_checkpoint.pth"
@@ -149,6 +152,8 @@ def main() -> None:
             "--device", args.device,
             "--output_dir", str(out_root / cat),
         ]
+        if args.use_fc_loss:
+            eval_cmd.append("--use_fc_loss")
         subprocess.run(eval_cmd, check=True)
         print(f"[{idx}/{len(categories)}] Finished '{cat}' in {(time.time() - t0)/60.0:.2f} min.")
         aggregate_results(out_root, categories)
