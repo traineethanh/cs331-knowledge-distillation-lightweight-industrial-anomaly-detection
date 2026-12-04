@@ -230,11 +230,17 @@ Toàn bộ 5 hình minh họa trong `docs/figures/` đã được sinh trực ti
 *(Lưu ý: Toàn bộ 30 biểu đồ huấn luyện/focal của cả 15 danh mục được lưu tại `results/method_a_fc_dskd_cfg7_clean/training_logs/<category>/`, và bản đồ phân rã thành phần của cả 5 lớp Core-5 được lưu tại `results/real_figures/`.)*
 
 ### 4.3. Phương Pháp Cải Tiến B: `Lite-DSKD` (Sinh viên 2)
-`[CHƯA CÓ DỮ LIỆU - PHẦN NỘI DUNG ĐẢM NHIỆM BỞI SINH VIÊN 2]`
-*(Dự kiến: Khối nút cổ chai Lite-DFE và thu hẹp kênh Slim-DSKD alpha=0.50/0.75).*
+Nhằm giải quyết nghịch lý chi phí tham số và bộ nhớ của DSKD gốc (riêng khối DFE đặc đã chiếm `3.288M` tham số — nặng hơn cả Teacher $T$ `2.783M`, tổng `B0-Clean` là `12.549M` params / `13.787G` FLOPs), **Phương pháp B (`Lite-DSKD`)** tái thiết kế toàn bộ phần mạng học sinh và nút cổ chai mà giữ nguyên 100% Teacher $T$, hàm loss `DSKDLoss` và quy tắc suy luận `DSKDAnomalyScorer` khi chạy độc lập (`src/anomaly_detection/models/lite_dskd.py`):
+1. **Mô-đun B1 — `Lite-DFE` (Factorized Multi-Scale Deep Feature Embedding):**
+   - **DS-MSA (Depthwise-Separable Multi-Scale Alignment):** Thay thế các tầng `Conv3x3(s=2)` dày đặc trên nhánh $F_1, F_2$ bằng tích chập tách biệt chiều sâu `DWConv3x3(s=2)` kết hợp chiếu điểm `PWConv1x1` nén về `d_b = round(64 * alpha)` kênh trước khi ghép nối.
+   - **BDRF (Bottlenecked Depthwise Residual Fusion):** Thay khối Residual `Conv3x3` trên tensor ghép kênh rộng bằng chuỗi `PWConv1x1(3*d_b -> d_mid)` $\to$ `DWConv3x3(d_mid)` $\to$ `PWConv1x1(d_mid -> c_3^(s))` cộng nhánh tắt `PWConv1x1`, giảm **>98% tham số khối DFE** ở $\alpha = 0.50$.
+2. **Mô-đun B2 — `Slim-DSKD` (Width-Asymmetric Dual-Student, $\alpha \in \{0.50, 0.75\}$):**
+   - Nén đồng bộ độ rộng kênh nội tại của cả `SlimResNet18Encoder` ($S_e^{(\alpha)}$) và `SlimReversedResNet18Decoder` ($S_d^{(\alpha)}$) theo hệ số $\alpha$ (với $\alpha = 0.50$, số kênh 3 tầng giảm còn $(32, 64, 128)$), tạo nút cổ chai thông tin hạng thấp giúp hạn chế rò rỉ đặc trưng dị thường qua nút cổ chai.
+3. **Đầu chiếu Điểm Căn chỉnh Kênh ($\mathcal{P}_e^k, \mathcal{P}_d^k$):**
+   - Dùng `Conv1x1 + BatchNorm2d` ($\alpha c_k \to c_k$) khôi phục số kênh đầu ra của $S_e^{(\alpha)}$ và $S_d^{(\alpha)}$ về khớp hoàn toàn với $(64, 128, 256)$ của Teacher $T$. Ở cấu hình chuẩn **`B3-0.50`**, mô hình chỉ còn **`1.656M` trainable params** (`-83.0%` so với `9.766M` của `B0-Clean`), **`4.439M` total params** (`-64.6%`), và **`5.867G` FLOPs** (`-57.4%`).
 
-### 4.4. Phương Pháp Hợp Nhất (Combined Method C1)
-`[CHƯA CÓ DỮ LIỆU - SẼ BỔ SUNG SAU KHI HOÀN TẤT THỰC NGHIỆM ĐỘC LẬP A VÀ B]`
+### 4.4. Phương Pháp Hợp Nhất (`C1: FC-Lite-DSKD`)
+Nhờ các đầu chiếu căn chỉnh kênh $\mathcal{P}_e^k, \mathcal{P}_d^k$, `LiteDSKDModel` xuất ra đúng bộ ba tensor $(F_t^k, F_e^k, F_d^k)$ có kích thước $(B, c_k, h_k, w_k)$ giống hệt `DSKDModel` và cung cấp cùng giao diện `get_encoder_params()` / `get_decoder_system_params()`. Do đó, **`C1: FC-Lite-DSKD`** ghép trực tiếp (plug-and-play, 0% sửa code Method A) kiến trúc nhẹ **`B3-0.50`** của Method B với hàm loss **`FCDSKDLoss`** (`A1 + A2`) và bộ hiệu chuẩn **`FCDSKDAnomalyScorer`** (`A3`) của Method A (`scripts/train_lite_dskd.py --use_fc_loss`).
 
 ### 4.5. Cơ Sở Lý Thuyết Khóa Cứng Siêu Tham Số Mốc (Anchor Hyperparameters)
 Để tránh hiện tượng bùng nổ tổ hợp tính toán (quét lưới hàng trăm cấu hình) và phòng ngừa nguy cơ học vẹt bộ dữ liệu (hyperparameter overfitting to test set), các siêu tham số trong đề tài được neo theo cơ sở lý thuyết chặt chẽ:
@@ -418,6 +424,37 @@ Số liệu thực đo trực tiếp trên phần cứng **NVIDIA Tesla T4** (16
   - Dung lượng trọng số FP32 của toàn bộ mô hình chỉ **`47.87 MB`** (file `best_checkpoint.pth` lưu kèm 2 trạng thái Adam là `122.65 MB`, tệp thống kê `calibration_stats.json` chỉ thêm `~940 bytes`).
   - Nhờ tối ưu tái sử dụng đặc trưng $L_2$/ngữ cảnh và bỏ qua tính toán $M_{e-d}^k$ khi $\zeta = 0.0$ trong `FCDSKDAnomalyScorer`, toàn bộ quy trình hậu xử lý A3 (tính ngữ cảnh $3\times 3$, hiệu chuẩn Z-score, hợp nhất cộng hưởng, lọc Gaussian $\sigma=4.0$, Top-$0.1\%$) chỉ tăng thêm **`+0.62 ms/ảnh`** (`+5.2%`) và **`+1.06 MB` VRAM** ở `bs=1`, đạt tốc độ thời gian thực **`79.84 FPS`** (`154.90 FPS` ở `bs=16`) trên một GPU biên phổ thông Tesla T4.
 
+### 5.7. Thực Nghiệm Method B (`Lite-DSKD`) & Tổ Hợp `C1: FC-Lite-DSKD` (Kaggle T4 GPU)
+
+Toàn bộ thực nghiệm của Method B và `C1` được chạy trên Kaggle Tesla T4 GPU (`mnhlun/cs331-method-b-ablation-t4` và `mnhlun/cs331-method-b-full15-c1`) theo đúng giao thức chung (`256×256`, `NEAREST` mask, `80/20` val-only checkpoint, 200 epochs, `seed=42, 123, 777`):
+
+#### 5.7.1. Profiling T4 GPU / CPU & Core-5 Ablation (`seed=42`)
+| Cấu hình | Total / Train Params | FLOPs (`G`) | T4 GPU (`bs=1`) | CPU (`bs=1`) | VRAM (`MB`) | Core-5 Img AUROC | Core-5 Pix AUROC | Core-5 PRO@0.30 | Core-5 PRO@0.05 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`B0-Clean`** *(Baseline)* | `12.549M / 9.766M` | `13.787` | `9.08 ms (110.2 FPS)` | `112.11 ms (8.92 FPS)` | `62.72` | `95.32%` | `97.77%` | `91.11%` | `62.45%` |
+| **`B1-LiteDFE`** ($\alpha=1.0$) | `9.032M / 6.250M` | `11.761` | `8.38 ms (119.4 FPS)` | `98.66 ms (10.14 FPS)` | `47.44` | `91.38%` | `97.36%` | `90.72%` | `62.73%` |
+| **`B2-Slim0.50`** ($\alpha=0.50$, Dense) | `8.092M / 5.310M` | `7.962` | `6.78 ms (147.6 FPS)` | `74.07 ms (13.50 FPS)` | `40.48` | `87.66%` | `97.84%` | `91.33%` | `62.71%` |
+| **`B3-0.75`** ($\alpha=0.75$, Lite-DFE) | `6.433M / 3.651M` | `8.428` | `6.49 ms (154.2 FPS)` | `84.68 ms (11.81 FPS)` | `36.23` | `89.37%` | **`97.95%`** | **`91.92%`** | **`63.42%`** |
+| **`B3-0.50`** ($\alpha=0.50$, Lite-DFE) | **`4.439M / 1.656M`** | **`5.867`** | **`5.80 ms (172.5 FPS)`** | **`62.97 ms (15.88 FPS)`** | **`26.55`** | `81.97%` | `97.78%` | `91.35%` | `62.18%` |
+| **`B3-0.25`** *(Profiling only)* | `3.223M / 0.440M` | `4.279` | `5.72 ms (174.7 FPS)` | `49.83 ms (20.07 FPS)` | `21.92` | — | — | — | — |
+
+![Method B Pareto Efficiency](figures/method_b_pareto_efficiency.png)
+
+#### 5.7.2. Kết quả Full-15 MVTec AD của `B3-0.50` (`seed=42`) & Kiểm định 3-Seed Core-5 (`B0-Clean` vs `FC-DSKD` vs `Lite-DSKD` vs `C1`)
+- **Full-15 MVTec AD (`B3-0.50`, `seed=42`):** Đạt **`88.23%` Image AUROC** (`98.43%` trên nhóm Texture), **`95.15%` Image AP**, **`96.32%` Pixel AUROC** (`+0.04%` so với `B0-Clean` `96.28%`), **`43.29%` Pixel AP**, **`90.08%` PRO@0.30** (`+0.73%` so với `B0-Clean` `89.35%`; Texture đạt `91.15%`), và **`63.48%` PRO@0.05** — khẳng định kiến trúc nén **`1.656M` trainable params** bảo toàn và thậm chí vượt Baseline ở khả năng **định vị khuyết tật cấp điểm ảnh**.
+- **Đối chiếu 3-Seed Core-5 (`seeds 42, 123, 777`, `Mean ± Std`):**
+
+| Phương pháp | Train Params | FLOPs | Image AUROC (%) | Image AP (%) | Pixel AUROC (%) | Pixel AP (%) | PRO@0.30 (%) | PRO@0.05 (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`B0-Clean`** *(Baseline)* | `9.766M` | `13.787G` | `93.77 ± 1.48` | `97.30 ± 0.72` | `97.04 ± 1.38` | `48.79 ± 7.21` | `88.43 ± 5.07` | `58.49 ± 9.49` |
+| **`FC-DSKD`** *(Method A)* | `9.766M` | `13.787G` | **`95.09 ± 0.33`** | **`98.12 ± 0.12`** | **`98.02 ± 0.02`** | **`52.32 ± 0.67`** | **`91.39 ± 0.18`** | **`64.57 ± 0.86`** |
+| **`Lite-DSKD (B3-0.50)`** *(Method B)* | **`1.656M`** | **`5.867G`** | `89.55 ± 5.39` | `95.27 ± 2.16` | `97.82 ± 0.05` | `47.54 ± 1.11` | **`91.39 ± 0.08`** | `62.47 ± 0.46` |
+| **`C1: FC-Lite-DSKD-0.50`** *(A + B)* | **`1.656M`** | **`5.867G`** | **`94.64 ± 0.29`** | **`97.89 ± 0.19`** | `97.94 ± 0.06` | `49.31 ± 1.99` | `90.95 ± 0.22` | `60.37 ± 1.08` |
+
+![3-Seed Core-5 Comparison](figures/method_b_c1_3seed_comparison.png)
+
+- **Phát hiện cộng hưởng quan trọng (`B3-0.50` $\to$ `C1`):** Khi dùng hàm chấm điểm `max(map)` thô của Baseline, `Lite-DSKD-0.50` đạt định vị rất cao và ổn định (`91.39 ± 0.08%` PRO@0.30, giảm std **63 lần** so với `B0-Clean`) nhưng nhạy với nhiễu đơn điểm ở cấp ảnh (`89.55 ± 5.39%` Img AUROC). Khi ghép với Method A thành **`C1: FC-Lite-DSKD-0.50`**, chỉ số cấp ảnh tăng vọt **`+5.09%` (`89.55% → 94.64 ± 0.29%`)** với độ lệch chuẩn giảm **18.6 lần**, vượt `B0-Clean` trên cả Image AUROC (`+0.87%`), Pixel AUROC (`+0.90%`) và PRO@0.30 (`+2.52%`) trong khi **cắt giảm 83.0% tham số huấn luyện và 57.4% FLOPs**.
+
 ---
 
 ## 6. KẾT LUẬN, HẠN CHẾ & HƯỚNG PHÁT TRIỂN (CONCLUSION)
@@ -435,4 +472,4 @@ Số liệu thực đo trực tiếp trên phần cứng **NVIDIA Tesla T4** (16
 ### 6.3. Hạn Chế & Mối Đe Dọa Tính Hợp Lệ (Limitations & Threats to Validity)
 1. **Đánh đổi của hiệu chuẩn toàn cục A3 trên nhóm Object căn chỉnh cứng:** Cả 2 cặp đối chứng độc lập (`Cfg-0 → Cfg-5` và `Cfg-4 → Cfg-6`) lẫn kiểm định 3 seeds (`Obj PRO@05: 73.07%±0.50% → 67.61%±0.90%`) đều xác nhận việc dùng 1 cặp $(\mu_s^k, \sigma_s^k)$ toàn cục chung cho nền và vật thể làm giảm `PRO@0.05` trên Object (`bottle`, `toothbrush`, `zipper`). Hướng phát triển trực tiếp là *spatial-aware / foreground-masked calibration* hoặc dùng điểm vận hành `Cfg-2`/`Cfg-4` cho dây chuyền vật thể căn chỉnh cứng.
 2. **Độ nhạy thống kê trên danh mục cực ít mẫu validation:** Với `toothbrush` (chỉ 12 ảnh `val/good`), ước lượng $(\mu, \sigma)$ có phương sai cao dẫn tới giảm `-3.43%` Image AUROC (trung bình 3 seeds: `93.15% → 89.72%`).
-3. **Phạm vi đóng góp còn lại của Thành viên 2 (Method B & C1):** Toàn bộ thực nghiệm sạch Mức 3 cho `B0-Clean` và Method A (`FC-DSKD`) đã hoàn tất 100%; mục tiêu nén nhẹ sâu về tham số và FLOPs (**Method B: `Lite-DSKD`** và tổ hợp **`C1`**) đang do Thành viên 2 đảm nhiệm và sẽ được tích hợp khi hoàn tất.
+3. **Đóng góp của Thành viên 2 (Method B `Lite-DSKD` & Tổ hợp `C1` — Đã hoàn thành):** Đã cài đặt hoàn chỉnh `Lite-DSKD` (với `30/30` unit test PASS), chạy thực nghiệm sạch trên Kaggle T4 GPU cho Ablation Core-5 (`B1, B2, B3-0.75, B3-0.50`), Full-15 `B3-0.50`, 3-seed Core-5 và tổ hợp **`C1: FC-Lite-DSKD-0.50`**, chứng minh tính trực giao và cộng hưởng hoàn hảo giữa hai nhánh nghiên cứu của nhóm (`-83.0%` trainable params, `-57.4%` FLOPs, `+56.5%` GPU FPS, và `94.64 ± 0.29%` Image AUROC khi kết hợp `C1`).
