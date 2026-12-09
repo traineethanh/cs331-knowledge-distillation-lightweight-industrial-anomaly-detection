@@ -4,7 +4,7 @@
 Knowledge Distillation-Based Lightweight Industrial Anomaly Detection
 
 ## Research Objective
-Establish a clean, reproducible research foundation to study and improve lightweight unsupervised anomaly detection and localization on industrial surfaces. Two students will independently investigate two complementary improvement methods (`PENDING`) based on the primary reference paper.
+Establish a clean, reproducible research foundation to study and improve lightweight unsupervised anomaly detection and localization on industrial surfaces. Two students independently investigated two complementary improvement methods — **Method A (`FC-DSKD`)** and **Method B (`Lite-DSKD`)** — and their plug-and-play combination **`C1 (FC-Lite-DSKD)`** based on the primary reference paper.
 
 ## Reference Paper
 - **Title:** Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection
@@ -22,7 +22,7 @@ Establish a clean, reproducible research foundation to study and improve lightwe
 1. Introduction
 2. Dataset
 3. Theoretical Background
-4. Methods (`B0-Clean` & Method A `FC-DSKD` Complete; Method B `Lite-DSKD` In Progress)
+4. Methods (`B0-Clean`, Method A `FC-DSKD`, Method B `Lite-DSKD`, & Combined `C1` Complete)
 5. Experiments (Clean Full-15, T4 Profiling, 8/8 Ablation & 3-Seed `Mean ± Std` Complete)
 6. Conclusion
 

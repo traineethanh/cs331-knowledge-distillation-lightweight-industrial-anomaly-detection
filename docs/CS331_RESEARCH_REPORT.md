@@ -6,7 +6,7 @@
 - **Bài báo Nền tảng (Baseline Reference):** *Dual-Student Knowledge Distillation Networks for Unsupervised Anomaly Detection* (`arXiv:2402.00448v1`, Liyi Yao & Shaobing Gao, 2024)
 - **Tập dữ liệu Thực nghiệm:** MVTec Anomaly Detection (MVTec AD)
 - **Môi trường Huấn luyện:** Kaggle GPU (Tesla T4) & GitHub Version Control
-- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026) và hoàn tất **trọn vẹn 5/5 kernel thực nghiệm sạch Mức 3** trên Kaggle: Full-15 `B0-Clean` (`K1`), Full-15 `FC-DSKD Cfg-7` (`K2`), trọn bộ Ablation 8/8 cấu hình `Cfg-0..Cfg-7` (`K3`), **kiểm định đa hạt giống 3 seeds `42, 123, 777` trên Core-5 (`K4`, tổng 70/70 lượt huấn luyện xác minh 100% chọn checkpoint thuần trên `val/good`)**, đo Profiling thực tế trên GPU T4 và 5/5 hình thật MVTec AD (`K5`). Method B (`Lite-DSKD`) đang do Thành viên 2 thực hiện.
+- **Trạng thái Báo cáo:** Đã hoàn tất kiểm toán độc lập (24/11/2026) và hoàn tất **trọn vẹn thực nghiệm sạch Mức 3** trên Kaggle T4 GPU cho cả 2 nhánh: **Baseline (`B0-Clean`) & Method A (`FC-DSKD`)** (`K1–K5`: Full-15, Ablation 8/8 `Cfg-0..Cfg-7`, 3-seed Core-5, GPU Profiling, 5/5 hình thật MVTec AD) và **Method B (`Lite-DSKD`) & Tổ hợp `C1 (FC-Lite-DSKD)`** (Profiling T4/CPU, Core-5 Ablation `B1/B2/B3`, Full-15 `B3-0.50`, 3-seed Core-5 `B3-0.50` & `C1`, biểu đồ Pareto & 3-seed).
 
 ---
 
